@@ -2,9 +2,12 @@ package backend.controller;
 
 import backend.dto.user.ApiResponse;
 import backend.dto.user.ChangePasswordRequest;
+import backend.dto.user.UpdateProfileRequest;
+import backend.dto.user.UserDTO;
 import backend.service.UserService;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -29,5 +32,21 @@ public class UserController {
         );
 
         return ResponseEntity.ok(ApiResponse.success(null, "Đổi mật khẩu thành công"));
+    }
+    @PutMapping(value = "/profile", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<UserDTO>> updateProfile(
+            @ModelAttribute UpdateProfileRequest request,
+            Authentication authentication
+    ) {
+
+        String userId = authentication.getName();
+
+        UserDTO user = userService.updateProfile(userId, request);
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        user,
+                        "Cập nhật thông tin thành công"
+                )
+        );
     }
 }

@@ -9,6 +9,7 @@ import backend.model.UserStatus;
 import backend.repository.UserRepository;
 
 import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -23,6 +24,8 @@ public class UserService {
     private PasswordEncoder passwordEncoder;
     @Inject
     private ResendService resendService;
+    @Autowired
+    private CloudinaryService cloudinaryService;
 
     public void register(RegisterRequest request) {
 
@@ -80,7 +83,27 @@ public class UserService {
         userRepository.save(user);
     }
     public UserDTO updateProfile(String userId, UpdateProfileRequest request) {
-        return null;
+        User user = userRepository.findById(userId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Không tìm thấy người dùng"
+                        )
+                );
+
+        user.setFullName(request.getFullName());
+        user.setPhone(request.getPhone());
+        user.setAddress(request.getAddress());
+
+        if (request.getAvatar() != null && !request.getAvatar().isEmpty()) {
+            String avatarUrl = cloudinaryService.uploadImage(request.getAvatar());
+            user.setAvatar(avatarUrl);
+        }
+
+        user.setUpdatedAt(LocalDateTime.now());
+
+        User savedUser = userRepository.save(user);
+
+        return convertToDTO(savedUser);
     }
 
     public void changePassword(String userId, String oldPassword, String newPassword) {
