@@ -11,7 +11,7 @@ import java.util.Optional;
 public interface UserRepository extends MongoRepository<User, String> {
     boolean existsByEmail(String email);
 
-    List<User> findByFullName(String fullName);
+    List<User> findByFullNameContainingIgnoreCase(String fullName);
 
     Optional<User> findByEmail(String email);
 }
