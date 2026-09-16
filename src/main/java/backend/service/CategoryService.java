@@ -4,7 +4,7 @@ import backend.dto.category.CategoryDTO;
 import backend.dto.category.CategoryRequest;
 import backend.model.Category;
 import backend.repository.CategoryRepository;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -13,7 +13,7 @@ import java.util.List;
 @Service
 public class CategoryService {
 
-    @Inject
+    @Autowired
     private CategoryRepository categoryRepository;
     public CategoryDTO createCategory(CategoryRequest request) {
 

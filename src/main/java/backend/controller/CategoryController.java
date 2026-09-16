@@ -4,7 +4,7 @@ import backend.dto.category.CategoryDTO;
 import backend.dto.category.CategoryRequest;
 import backend.dto.user.ApiResponse;
 import backend.service.CategoryService;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,7 +14,7 @@ import java.util.List;
 @RequestMapping("/api/categories")
 public class CategoryController {
 
-    @Inject
+    @Autowired
     private CategoryService categoryService;
 
     @PostMapping

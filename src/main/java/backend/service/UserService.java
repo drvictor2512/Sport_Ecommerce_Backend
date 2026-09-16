@@ -7,8 +7,6 @@ import backend.model.User;
 import backend.model.UserEnum;
 import backend.model.UserStatus;
 import backend.repository.UserRepository;
-
-import jakarta.inject.Inject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -18,11 +16,11 @@ import java.time.LocalDateTime;
 
 @Service
 public class UserService {
-    @Inject
+    @Autowired
     private UserRepository userRepository;
-    @Inject
+    @Autowired
     private PasswordEncoder passwordEncoder;
-    @Inject
+    @Autowired
     private ResendService resendService;
     @Autowired
     private CloudinaryService cloudinaryService;

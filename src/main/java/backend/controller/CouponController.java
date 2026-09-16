@@ -4,7 +4,7 @@ import backend.dto.coupon.CouponDTO;
 import backend.dto.coupon.CouponRequest;
 import backend.dto.user.ApiResponse;
 import backend.service.CouponService;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,7 +14,7 @@ import java.util.List;
 @RequestMapping("/api/coupons")
 public class CouponController {
 
-    @Inject
+    @Autowired
     private CouponService couponService;
 
     @PostMapping

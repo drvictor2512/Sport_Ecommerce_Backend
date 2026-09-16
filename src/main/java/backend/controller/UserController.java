@@ -5,8 +5,8 @@ import backend.dto.user.ChangePasswordRequest;
 import backend.dto.user.UpdateProfileRequest;
 import backend.dto.user.UserDTO;
 import backend.service.UserService;
-import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/users")
 public class UserController {
 
-    @Inject
+    @Autowired
     private  UserService userService;
 
     @PutMapping("/password")

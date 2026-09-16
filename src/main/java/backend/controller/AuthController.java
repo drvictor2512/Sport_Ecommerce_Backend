@@ -2,8 +2,8 @@ package backend.controller;
 
 import backend.dto.user.*;
 import backend.service.AuthService;
-import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -14,9 +14,9 @@ import backend.service.UserService;
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
-    @Inject
+    @Autowired
     private  UserService userService;
-    @Inject
+    @Autowired
     private  AuthService authService;
 
 

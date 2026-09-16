@@ -5,7 +5,7 @@ import backend.dto.product.ProductRequest;
 import backend.model.Product;
 import backend.repository.CategoryRepository;
 import backend.repository.ProductRepository;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -14,13 +14,13 @@ import java.util.List;
 @Service
 public class ProductService {
 
-    @Inject
+    @Autowired
     private ProductRepository productRepository;
 
-    @Inject
+    @Autowired
     private CategoryRepository categoryRepository;
 
-    @Inject
+    @Autowired
     private CloudinaryService cloudinaryService;
 
     public ProductDTO createProduct(ProductRequest request) {

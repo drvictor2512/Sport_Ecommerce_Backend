@@ -4,7 +4,7 @@ import backend.dto.coupon.CouponDTO;
 import backend.dto.coupon.CouponRequest;
 import backend.model.Coupon;
 import backend.repository.CouponRepository;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -12,7 +12,7 @@ import java.util.List;
 
 @Service
 public class CouponService {
-    @Inject
+    @Autowired
     private CouponRepository couponRepository;
 
     public CouponDTO createCoupon(CouponRequest request) {

@@ -5,7 +5,7 @@ import backend.dto.product.ProductDTO;
 import backend.dto.product.ProductRequest;
 import backend.dto.user.ApiResponse;
 import backend.service.ProductService;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -15,7 +15,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/products")
 public class ProductController {
-    @Inject
+    @Autowired
     private ProductService productService;
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<ProductDTO>>
@@ -65,9 +65,7 @@ public class ProductController {
 
     @GetMapping("/search")
     public ResponseEntity<ApiResponse<List<ProductDTO>>> searchProducts(@RequestParam String name) {
-
-        List<ProductDTO> products =
-                productService.searchProducts(name);
+        List<ProductDTO> products = productService.searchProducts(name);
 
         return ResponseEntity.ok(
                 ApiResponse.success(

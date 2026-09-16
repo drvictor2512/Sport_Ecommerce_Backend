@@ -5,7 +5,7 @@ import backend.dto.user.LoginResponse;
 import backend.dto.user.UserDTO;
 import backend.model.User;
 import backend.repository.UserRepository;
-import jakarta.inject.Inject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -13,11 +13,11 @@ import java.time.LocalDateTime;
 
 @Service
 public class AuthService {
-    @Inject
+    @Autowired
     private  UserRepository userRepository;
-    @Inject
+    @Autowired
     private  PasswordEncoder passwordEncoder;
-    @Inject
+    @Autowired
     private  JwtService jwtService;
 
     public LoginResponse login(LoginRequest request) {
