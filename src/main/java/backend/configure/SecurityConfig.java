@@ -36,7 +36,9 @@ public class SecurityConfig {
                                 "/api/categories",
                                 "/api/categories/**",
                                 "/api/coupons",
-                                "/api/coupons/**"
+                                "/api/coupons/**",
+                                "/api/products/subcategory/**",
+                                "/api/products/search/**"
                         ).permitAll()
                         .requestMatchers(
                                 "/swagger-ui/**",
@@ -46,21 +48,24 @@ public class SecurityConfig {
                                 HttpMethod.POST,
                                 "/api/products",
                                 "/api/categories",
-                                "/api/coupons"
+                                "/api/coupons",
+                                "/api/products/subcategory/**"
                         ).hasRole("ADMIN")
 
                         .requestMatchers(
                                 HttpMethod.PUT,
                                 "/api/products/**",
                                 "/api/categories/**",
-                                "/api/coupons/**"
+                                "/api/coupons/**",
+                                "/api/products/subcategory/**"
                         ).hasRole("ADMIN")
 
                         .requestMatchers(
                                 HttpMethod.DELETE,
                                 "/api/products/**",
                                 "/api/categories/**",
-                                "/api/coupons/**"
+                                "/api/coupons/**",
+                                "/api/products/subcategory/**"
                         ).hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
