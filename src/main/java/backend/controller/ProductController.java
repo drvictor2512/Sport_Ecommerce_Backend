@@ -51,14 +51,13 @@ public class ProductController {
     }
 
 
-    @GetMapping("/category/{categoryId}")
-    public ResponseEntity<ApiResponse<List<ProductDTO>>> getProductsByCategory(@PathVariable String categoryId) {
-
-        List<ProductDTO> products = productService.getProductsByCategory(categoryId);
+    @GetMapping("/subcategory/{subCategoryId}")
+    public ResponseEntity<ApiResponse<List<ProductDTO>>> getProductsBySubCategory(@PathVariable String subCategoryId) {
+        List<ProductDTO> products = productService.getProductsBySubCategory(subCategoryId);
         return ResponseEntity.ok(
                 ApiResponse.success(
                         products,
-                        "Lấy sản phẩm theo danh mục thành công"
+                        "Lấy sản phẩm theo danh mục con thành công"
                 )
         );
     }

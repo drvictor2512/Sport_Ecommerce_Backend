@@ -25,25 +25,28 @@ public class ProductService {
 
     public ProductDTO createProduct(ProductRequest request) {
 
-        if (!categoryRepository.existsById(request.getCategoryId())) {
-            throw new IllegalArgumentException("Danh mục không tồn tại");
+        if (!subCategoryExists(request.getSubCategoryId())) {
+            throw new IllegalArgumentException("Danh mục con không tồn tại");
         }
-        String imageUrl = cloudinaryService.uploadImage(request.getImage());
+        List<String> imageUrls = request.getImages()
+                .stream()
+                .map(cloudinaryService::uploadImage)
+                .toList();
+
         Product product = Product.builder()
-                .categoryId(request.getCategoryId())
+                .subCategoryId(request.getSubCategoryId())
                 .name(request.getName())
                 .description(request.getDescription())
                 .brand(request.getBrand())
                 .price(request.getPrice())
                 .stockQuantity(request.getStockQuantity())
-                .imageUrl(imageUrl)
+                .imageUrls(imageUrls)
                 .status(request.getStatus())
                 .createdAt(LocalDateTime.now())
                 .updatedAt(LocalDateTime.now())
                 .build();
 
         Product savedProduct = productRepository.save(product);
-
         return convertToDTO(savedProduct);
     }
 
@@ -70,7 +73,7 @@ public class ProductService {
             throw new IllegalArgumentException("Danh mục không tồn tại");
         }
         return productRepository
-                .findByCategoryId(categoryId)
+                .findBySubCategoryId(categoryId)
                 .stream()
                 .map(this::convertToDTO)
                 .toList();
@@ -87,20 +90,13 @@ public class ProductService {
 
     public ProductDTO updateProduct(String id, ProductRequest request) {
         Product product = productRepository.findById(id)
-                        .orElseThrow(() ->
-                                new IllegalArgumentException(
-                                        "Không tìm thấy sản phẩm"
-                                )
-                        );
+                        .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sản phẩm"));
 
-        if (!categoryRepository.existsById(request.getCategoryId())) {
-
-            throw new IllegalArgumentException(
-                    "Danh mục không tồn tại"
-            );
+        if (!subCategoryExists(request.getSubCategoryId())) {
+            throw new IllegalArgumentException("Danh mục con không tồn tại");
         }
 
-        product.setCategoryId(request.getCategoryId());
+        product.setSubCategoryId(request.getSubCategoryId());
         product.setName(request.getName());
         product.setDescription(request.getDescription());
         product.setBrand(request.getBrand());
@@ -109,9 +105,12 @@ public class ProductService {
         product.setStatus(request.getStatus());
 
         // Nếu có ảnh mới thì upload
-        if (request.getImage() != null && !request.getImage().isEmpty()) {
-            String imageUrl = cloudinaryService.uploadImage(request.getImage());
-            product.setImageUrl(imageUrl);
+        if (request.getImages() != null && !request.getImages().isEmpty()) {
+            List<String> imageUrls = request.getImages()
+                    .stream()
+                    .map(cloudinaryService::uploadImage)
+                    .toList();
+            product.setImageUrls(imageUrls);
         }
         product.setUpdatedAt(LocalDateTime.now());
         Product savedProduct = productRepository.save(product);
@@ -126,18 +125,37 @@ public class ProductService {
 
         productRepository.deleteById(id);
     }
+    public List<ProductDTO> getProductsBySubCategory(String subCategoryId) {
+        if (!subCategoryExists(subCategoryId)) {
+            throw new IllegalArgumentException("Danh mục con không tồn tại");
+        }
 
+        return productRepository
+                .findBySubCategoryId(subCategoryId)
+                .stream()
+                .map(this::convertToDTO)
+                .toList();
+    }
+    private boolean subCategoryExists(String subCategoryId) {
 
+        return categoryRepository.findAll()
+                .stream()
+                .anyMatch(category -> category.getSubCategories()
+                                .stream()
+                                .anyMatch(subCategory -> subCategory.getId().equals(subCategoryId))
+                );
+    }
     private ProductDTO convertToDTO(Product product) {
+
         return ProductDTO.builder()
                 .id(product.getId())
-                .categoryId(product.getCategoryId())
+                .subCategoryId(product.getSubCategoryId())
                 .name(product.getName())
                 .description(product.getDescription())
                 .brand(product.getBrand())
                 .price(product.getPrice())
                 .stockQuantity(product.getStockQuantity())
-                .imageUrl(product.getImageUrl())
+                .imageUrls(product.getImageUrls())
                 .status(product.getStatus())
                 .createdAt(product.getCreatedAt())
                 .updatedAt(product.getUpdatedAt())

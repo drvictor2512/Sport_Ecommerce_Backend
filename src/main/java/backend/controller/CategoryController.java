@@ -2,6 +2,8 @@ package backend.controller;
 
 import backend.dto.category.CategoryDTO;
 import backend.dto.category.CategoryRequest;
+import backend.dto.category.SubCategoryDTO;
+import backend.dto.category.SubCategoryRequest;
 import backend.dto.user.ApiResponse;
 import backend.service.CategoryService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,6 +68,39 @@ public class CategoryController {
                 ApiResponse.success(
                         null,
                         "Xóa danh mục thành công"
+                )
+        );
+    }
+    @PostMapping("/{categoryId}/subcategories")
+    public ResponseEntity<ApiResponse<SubCategoryDTO>> createSubCategory(@PathVariable String categoryId, @RequestBody SubCategoryRequest request
+    ) {
+        SubCategoryDTO subCategory = categoryService.createSubCategory(categoryId, request);
+        return ResponseEntity.ok(
+                ApiResponse.success(subCategory, "Thêm danh mục con thành công"
+                )
+        );
+    }
+    @PutMapping("/{categoryId}/subcategories/{subCategoryId}")
+    public ResponseEntity<ApiResponse<SubCategoryDTO>> updateSubCategory(
+            @PathVariable String categoryId,
+            @PathVariable String subCategoryId,
+            @RequestBody SubCategoryRequest request
+    ) {
+        SubCategoryDTO subCategory = categoryService.updateSubCategory(categoryId, subCategoryId, request);
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        subCategory,
+                        "Cập nhật danh mục con thành công"
+                )
+        );
+    }
+    @DeleteMapping("/{categoryId}/subcategories/{subCategoryId}")
+    public ResponseEntity<ApiResponse<Void>> deleteSubCategory(@PathVariable String categoryId, @PathVariable String subCategoryId) {
+        categoryService.deleteSubCategory(categoryId, subCategoryId);
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        null,
+                        "Xóa danh mục con thành công"
                 )
         );
     }

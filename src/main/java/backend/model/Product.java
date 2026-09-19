@@ -9,6 +9,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -19,7 +21,7 @@ public class Product {
     @Id
     private String id;
 
-    private String categoryId;
+    private String subCategoryId;
 
     private String name;
     private String description;
@@ -28,8 +30,8 @@ public class Product {
     private BigDecimal price;
     private int stockQuantity;
 
-    private String imageUrl;
-    private String status;
+    private List<String> imageUrls;
+    private ProductStatus status;
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
