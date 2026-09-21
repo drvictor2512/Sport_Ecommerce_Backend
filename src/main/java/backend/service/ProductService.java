@@ -2,13 +2,16 @@ package backend.service;
 
 import backend.dto.product.ProductDTO;
 import backend.dto.product.ProductRequest;
+import backend.model.Category;
 import backend.model.Product;
+import backend.model.SubCategory;
 import backend.repository.CategoryRepository;
 import backend.repository.ProductRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -67,18 +70,6 @@ public class ProductService {
     }
 
 
-    public List<ProductDTO> getProductsByCategory(String categoryId) {
-
-        if (!categoryRepository.existsById(categoryId)) {
-            throw new IllegalArgumentException("Danh mục không tồn tại");
-        }
-        return productRepository
-                .findBySubCategoryId(categoryId)
-                .stream()
-                .map(this::convertToDTO)
-                .toList();
-    }
-
 
     public List<ProductDTO> searchProducts(String name) {
         return productRepository
@@ -136,6 +127,24 @@ public class ProductService {
                 .map(this::convertToDTO)
                 .toList();
     }
+    public List<ProductDTO> getProductsByCategory(String categoryId) {
+
+        Category category = categoryRepository.findById(categoryId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy danh mục"));
+
+        if (category.getSubCategories() == null) {
+            return List.of();
+        }
+        List<Product> products = new ArrayList<>();
+        for (SubCategory subCategory : category.getSubCategories()) {
+            List<Product> subCategoryProducts = productRepository.findBySubCategoryId(subCategory.getId());
+            products.addAll(subCategoryProducts);
+        }
+        return products.stream()
+                .map(this::convertToDTO)
+                .toList();
+    }
+
     private boolean subCategoryExists(String subCategoryId) {
 
         return categoryRepository.findAll()

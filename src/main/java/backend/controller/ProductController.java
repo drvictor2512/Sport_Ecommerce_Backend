@@ -49,7 +49,10 @@ public class ProductController {
                 )
         );
     }
-
+    @GetMapping("/category/{categoryId}")
+    public List<ProductDTO> getProductsByCategory(@PathVariable String categoryId) {
+        return productService.getProductsByCategory(categoryId);
+    }
 
     @GetMapping("/subcategory/{subCategoryId}")
     public ResponseEntity<ApiResponse<List<ProductDTO>>> getProductsBySubCategory(@PathVariable String subCategoryId) {
