@@ -146,13 +146,8 @@ public class ProductService {
     }
 
     private boolean subCategoryExists(String subCategoryId) {
-
-        return categoryRepository.findAll()
-                .stream()
-                .anyMatch(category -> category.getSubCategories()
-                                .stream()
-                                .anyMatch(subCategory -> subCategory.getId().equals(subCategoryId))
-                );
+        return subCategoryId != null && !subCategoryId.isBlank()
+                && categoryRepository.existsBySubCategories_Id(subCategoryId);
     }
     private ProductDTO convertToDTO(Product product) {
 

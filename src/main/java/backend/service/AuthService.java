@@ -2,10 +2,15 @@ package backend.service;
 
 import backend.dto.user.LoginRequest;
 import backend.dto.user.LoginResponse;
+import backend.dto.user.TokenResponse;
 import backend.dto.user.UserDTO;
 import backend.model.User;
+import backend.model.UserStatus;
 import backend.repository.UserRepository;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -41,6 +46,14 @@ public class AuthService {
             );
         }
 
+        if (user.getStatus() == UserStatus.PENDING_VERIFICATION) {
+            throw new IllegalArgumentException("Vui lòng xác thực email trước khi đăng nhập");
+        }
+
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new IllegalArgumentException("Tài khoản không hoạt động");
+        }
+
         user.setLastLogin(LocalDateTime.now());
         user.setFailedLoginAttempts(0);
         userRepository.save(user);
@@ -53,6 +66,24 @@ public class AuthService {
                 .user(userDTO)
                 .message("Đăng nhập thành công")
                 .build();
+    }
+
+    public TokenResponse refreshToken(String refreshToken) {
+        Claims claims;
+        try {
+            claims = jwtService.parseRefreshToken(refreshToken);
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new BadCredentialsException("Refresh token không hợp lệ hoặc đã hết hạn");
+        }
+
+        User user = userRepository.findById(claims.getSubject())
+                .orElseThrow(() -> new BadCredentialsException("Refresh token không hợp lệ hoặc đã hết hạn"));
+        if (user.isLocked() || user.getStatus() != UserStatus.ACTIVE) {
+            throw new BadCredentialsException("Tài khoản không hoạt động hoặc đang bị khóa");
+        }
+
+        // Keep the original refresh token so refreshing does not extend its lifetime.
+        return new TokenResponse(jwtService.generateToken(user), refreshToken);
     }
 
     private UserDTO convertToDTO(User user) {

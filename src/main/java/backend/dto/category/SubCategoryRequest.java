@@ -8,5 +8,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class SubCategoryRequest {
+    private String id;
     private String name;
+
+    public SubCategoryRequest(String name) {
+        this.name = name;
+    }
 }
