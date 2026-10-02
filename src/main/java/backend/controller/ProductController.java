@@ -5,9 +5,11 @@ import backend.dto.product.ProductDTO;
 import backend.dto.product.ProductRequest;
 import backend.dto.user.ApiResponse;
 import backend.service.ProductService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -19,7 +21,7 @@ public class ProductController {
     private ProductService productService;
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<ProductDTO>>
-    createProduct(@ModelAttribute ProductRequest request) {
+    createProduct(@Validated(ProductRequest.Create.class) @ModelAttribute ProductRequest request) {
         ProductDTO product = productService.createProduct(request);
         return ResponseEntity.ok(
                 ApiResponse.success(
@@ -77,7 +79,7 @@ public class ProductController {
         );
     }
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<ProductDTO>> updateProduct(@PathVariable String id, @ModelAttribute ProductRequest request
+    public ResponseEntity<ApiResponse<ProductDTO>> updateProduct(@PathVariable String id, @Valid @ModelAttribute ProductRequest request
     ) {
         ProductDTO product = productService.updateProduct(id, request);
         return ResponseEntity.ok(

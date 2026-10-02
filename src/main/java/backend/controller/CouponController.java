@@ -4,6 +4,7 @@ import backend.dto.coupon.CouponDTO;
 import backend.dto.coupon.CouponRequest;
 import backend.dto.user.ApiResponse;
 import backend.service.CouponService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -18,7 +19,7 @@ public class CouponController {
     private CouponService couponService;
 
     @PostMapping
-    public ResponseEntity<ApiResponse<CouponDTO>> createCoupon(@RequestBody CouponRequest request) {
+    public ResponseEntity<ApiResponse<CouponDTO>> createCoupon(@Valid @RequestBody CouponRequest request) {
         CouponDTO coupon = couponService.createCoupon(request);
 
         return ResponseEntity.ok(
@@ -64,7 +65,7 @@ public class CouponController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<CouponDTO>> updateCoupon(@PathVariable String id, @RequestBody CouponRequest request) {
+    public ResponseEntity<ApiResponse<CouponDTO>> updateCoupon(@PathVariable String id, @Valid @RequestBody CouponRequest request) {
         CouponDTO coupon = couponService.updateCoupon(id, request);
         return ResponseEntity.ok(
                 ApiResponse.success(

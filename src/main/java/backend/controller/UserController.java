@@ -35,7 +35,7 @@ public class UserController {
     }
     @PutMapping(value = "/profile", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<UserDTO>> updateProfile(
-            @ModelAttribute UpdateProfileRequest request,
+            @Valid @ModelAttribute UpdateProfileRequest request,
             Authentication authentication
     ) {
 

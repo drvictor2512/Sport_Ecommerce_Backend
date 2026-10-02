@@ -6,6 +6,7 @@ import backend.dto.category.SubCategoryDTO;
 import backend.dto.category.SubCategoryRequest;
 import backend.dto.user.ApiResponse;
 import backend.service.CategoryService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,7 +21,7 @@ public class CategoryController {
     private CategoryService categoryService;
 
     @PostMapping
-    public ResponseEntity<ApiResponse<CategoryDTO>> createCategory(@RequestBody CategoryRequest request) {
+    public ResponseEntity<ApiResponse<CategoryDTO>> createCategory(@Valid @RequestBody CategoryRequest request) {
         CategoryDTO category = categoryService.createCategory(request);
         return ResponseEntity.ok(
                 ApiResponse.success(
@@ -52,7 +53,7 @@ public class CategoryController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<CategoryDTO>> updateCategory(@PathVariable String id, @RequestBody CategoryRequest request) {
+    public ResponseEntity<ApiResponse<CategoryDTO>> updateCategory(@PathVariable String id, @Valid @RequestBody CategoryRequest request) {
         CategoryDTO category = categoryService.updateCategory(id, request);
         return ResponseEntity.ok(
                 ApiResponse.success(
@@ -72,7 +73,7 @@ public class CategoryController {
         );
     }
     @PostMapping("/{categoryId}/subcategories")
-    public ResponseEntity<ApiResponse<SubCategoryDTO>> createSubCategory(@PathVariable String categoryId, @RequestBody SubCategoryRequest request
+    public ResponseEntity<ApiResponse<SubCategoryDTO>> createSubCategory(@PathVariable String categoryId, @Valid @RequestBody SubCategoryRequest request
     ) {
         SubCategoryDTO subCategory = categoryService.createSubCategory(categoryId, request);
         return ResponseEntity.ok(
@@ -84,7 +85,7 @@ public class CategoryController {
     public ResponseEntity<ApiResponse<SubCategoryDTO>> updateSubCategory(
             @PathVariable String categoryId,
             @PathVariable String subCategoryId,
-            @RequestBody SubCategoryRequest request
+            @Valid @RequestBody SubCategoryRequest request
     ) {
         SubCategoryDTO subCategory = categoryService.updateSubCategory(categoryId, subCategoryId, request);
         return ResponseEntity.ok(

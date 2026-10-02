@@ -45,7 +45,9 @@ public class SecurityConfig {
                                 "/api/products/search/**"
                         ).permitAll()
                         .requestMatchers(
+                                "/swagger-ui.html",
                                 "/swagger-ui/**",
+                                "/v3/api-docs.yaml",
                                 "/v3/api-docs/**"
                         ).permitAll()
                         .requestMatchers("/api/seed/**").hasRole("ADMIN")
