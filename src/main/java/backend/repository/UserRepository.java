@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface UserRepository extends MongoRepository<User, String> {
+public interface UserRepository extends MongoRepository<User, String>, UserStateRepository {
     boolean existsByEmail(String email);
 
     List<User> findByFullNameContainingIgnoreCase(String fullName);

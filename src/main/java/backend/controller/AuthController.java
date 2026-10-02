@@ -42,6 +42,12 @@ public class AuthController {
         );
     }
 
+    @PostMapping("/resend-register")
+    public ResponseEntity<ApiResponse<Void>> resendRegister(@Valid @RequestBody ResendRegisterRequest request) {
+        userService.resendRegister(request.getEmail());
+        return ResponseEntity.ok(ApiResponse.success(null, "Mã OTP xác thực mới đã được gửi đến email"));
+    }
+
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
 

@@ -54,9 +54,10 @@ public class AuthService {
             throw new IllegalArgumentException("Tài khoản không hoạt động");
         }
 
-        user.setLastLogin(LocalDateTime.now());
-        user.setFailedLoginAttempts(0);
-        userRepository.save(user);
+        user = userRepository.updateLoginMetadata(user, LocalDateTime.now());
+        if (user == null) {
+            throw new IllegalArgumentException("Tài khoản hoặc mật khẩu đã thay đổi. Vui lòng đăng nhập lại");
+        }
         String token = jwtService.generateToken(user);
         String refreshToken = jwtService.generateRefreshToken(user);
         UserDTO userDTO = convertToDTO(user);

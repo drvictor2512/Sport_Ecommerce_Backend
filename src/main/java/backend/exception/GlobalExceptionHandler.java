@@ -2,6 +2,7 @@ package backend.exception;
 import backend.dto.user.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -20,6 +21,22 @@ import java.util.Map;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(OtpRateLimitException.class)
+    public ResponseEntity<?> handleOtpRateLimit(OtpRateLimitException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(e.getRetryAfterSeconds()))
+                .body(ApiResponse.error(e.getMessage(), HttpStatus.TOO_MANY_REQUESTS.value()));
+    }
+
+    @ExceptionHandler(OtpDeliveryException.class)
+    public ResponseEntity<?> handleOtpDelivery(OtpDeliveryException e) {
+        // Do not log upstream response bodies: they may include recipient/credential details.
+        log.warn("OTP email delivery failed; client can request a new code after the cooldown");
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(e.getRetryAfterSeconds()))
+                .body(ApiResponse.error(e.getMessage(), HttpStatus.BAD_GATEWAY.value()));
+    }
 
     @ExceptionHandler(BindException.class)
     public ResponseEntity<?> handleValidationException(BindException e) {
