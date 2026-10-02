@@ -34,5 +34,6 @@ build/
 .env
 
 PROJECT_REVIEW.md
+BACKEND_ROADMAP.md
 
 src/test/java/

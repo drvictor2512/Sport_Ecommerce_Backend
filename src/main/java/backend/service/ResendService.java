@@ -1,6 +1,6 @@
 package backend.service;
 
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -10,12 +10,34 @@ import org.springframework.web.client.RestTemplate;
 import java.util.Map;
 @Service
 public class ResendService {
-    @Value("${app.resend.api-key}")
-    private String apiKey;
-    @Value("${app.resend.from-email}")
-    private String fromEmail;
-    private final RestTemplate restTemplate = new RestTemplate();
-    public void sendOtpEmail(String email, String otp) {
+    private final String apiKey;
+    private final String fromEmail;
+    private final RestTemplate restTemplate;
+
+    @Autowired
+    public ResendService(@Value("${app.resend.api-key}") String apiKey,
+                         @Value("${app.resend.from-email}") String fromEmail) {
+        this(apiKey, fromEmail, new RestTemplate());
+    }
+
+    // Tests can supply a RestTemplate backed by a mock HTTP server.
+    ResendService(String apiKey, String fromEmail, RestTemplate restTemplate) {
+        this.apiKey = apiKey;
+        this.fromEmail = fromEmail;
+        this.restTemplate = restTemplate;
+    }
+
+    public void sendRegistrationOtpEmail(String email, String otp) {
+        sendOtpEmail(email, otp, "Mã OTP xác thực tài khoản", "Xác thực tài khoản",
+                "Nếu bạn không đăng ký tài khoản, hãy bỏ qua email này.");
+    }
+
+    public void sendPasswordResetOtpEmail(String email, String otp) {
+        sendOtpEmail(email, otp, "Mã OTP đặt lại mật khẩu", "Đặt lại mật khẩu",
+                "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.");
+    }
+
+    private void sendOtpEmail(String email, String otp, String subject, String heading, String warning) {
 
         String url = "https://api.resend.com/emails";
         HttpHeaders headers = new HttpHeaders();
@@ -23,17 +45,17 @@ public class ResendService {
         headers.setBearerAuth(apiKey);
 
         String html = """
-                <h2>Đặt lại mật khẩu</h2>
+                <h2>%s</h2>
                 <p>Mã OTP của bạn là:</p>
                 <h1>%s</h1>
                 <p>Mã OTP có hiệu lực trong 5 phút.</p>
-                <p>Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.</p>
-                """.formatted(otp);
+                <p>%s</p>
+                """.formatted(heading, otp, warning);
 
         Map<String, Object> body = Map.of(
                 "from", fromEmail,
                 "to", email,
-                "subject", "Mã OTP đặt lại mật khẩu",
+                "subject", subject,
                 "html", html
         );
 

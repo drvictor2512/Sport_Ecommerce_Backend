@@ -3,6 +3,7 @@ package backend.service;
 import backend.dto.user.RegisterRequest;
 import backend.dto.user.UpdateProfileRequest;
 import backend.dto.user.UserDTO;
+import backend.model.OtpPurpose;
 import backend.model.User;
 import backend.model.UserEnum;
 import backend.model.UserStatus;
@@ -13,9 +14,12 @@ import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 @Service
 public class UserService {
+    private final SecureRandom secureRandom = new SecureRandom();
+
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -35,7 +39,7 @@ public class UserService {
             throw new IllegalArgumentException("Mật khẩu xác nhận không khớp");
         }
 
-        String otp = String.format("%06d", new SecureRandom().nextInt(1_000_000));
+        String otp = generateOtp();
 
         User user = User.builder()
                 .email(request.getEmail())
@@ -47,11 +51,12 @@ public class UserService {
                 .otp(passwordEncoder.encode(otp))
                 .role(UserEnum.USER)
                 .otpExpiredAt(LocalDateTime.now().plusMinutes(5))
+                .otpPurpose(OtpPurpose.REGISTER)
                 .build();
 
         userRepository.save(user);
 
-        resendService.sendOtpEmail(user.getEmail(), otp);
+        resendService.sendRegistrationOtpEmail(user.getEmail(), otp);
     }
     public void verifyRegister(String email, String otp) {
 
@@ -64,18 +69,10 @@ public class UserService {
             throw new IllegalArgumentException("Tài khoản đã được xác thực");
         }
 
-        if (user.getOtpExpiredAt() == null ||
-                LocalDateTime.now().isAfter(user.getOtpExpiredAt())) {
-            throw new IllegalArgumentException("OTP đã hết hạn");
-        }
-
-        if (!passwordEncoder.matches(otp, user.getOtp())) {
-            throw new IllegalArgumentException("OTP không đúng");
-        }
+        validateOtp(user, otp, OtpPurpose.REGISTER);
 
         user.setStatus(UserStatus.ACTIVE);
-        user.setOtp(null);
-        user.setOtpExpiredAt(null);
+        clearOtp(user);
         user.setUpdatedAt(LocalDateTime.now());
 
         userRepository.save(user);
@@ -152,19 +149,19 @@ public class UserService {
                         )
                 );
 
-        String otp = String.format(
-                "%06d",
-                new java.util.Random().nextInt(1000000)
-        );
+        requirePasswordResetEligible(user);
+
+        String otp = generateOtp();
 
         user.setOtp(passwordEncoder.encode(otp));
         user.setOtpExpiredAt(
                 LocalDateTime.now().plusMinutes(5)
         );
+        user.setOtpPurpose(OtpPurpose.RESET_PASSWORD);
 
         userRepository.save(user);
 
-        resendService.sendOtpEmail(email, otp);
+        resendService.sendPasswordResetOtpEmail(user.getEmail(), otp);
     }
     public void resetPassword(String email, String otp, String newPassword, String confirmPassword) {
 
@@ -175,30 +172,8 @@ public class UserService {
                         )
                 );
 
-        if (user.getOtp() == null ||
-                user.getOtpExpiredAt() == null) {
-
-            throw new IllegalArgumentException(
-                    "OTP không tồn tại"
-            );
-        }
-
-        if (LocalDateTime.now()
-                .isAfter(user.getOtpExpiredAt())) {
-
-            throw new IllegalArgumentException(
-                    "OTP đã hết hạn"
-            );
-        }
-
-        if (!passwordEncoder.matches(
-                otp,
-                user.getOtp()
-        )) {
-            throw new IllegalArgumentException(
-                    "OTP không đúng"
-            );
-        }
+        requirePasswordResetEligible(user);
+        validateOtp(user, otp, OtpPurpose.RESET_PASSWORD);
 
         if (!newPassword.equals(confirmPassword)) {
             throw new IllegalArgumentException(
@@ -208,12 +183,47 @@ public class UserService {
 
         user.setPassword(passwordEncoder.encode(newPassword));
 
-        user.setOtp(null);
-        user.setOtpExpiredAt(null);
+        clearOtp(user);
         user.setUpdatedAt(LocalDateTime.now());
 
         userRepository.save(user);
     }
+
+    private String generateOtp() {
+        return String.format(Locale.ROOT, "%06d", secureRandom.nextInt(1_000_000));
+    }
+
+    private void validateOtp(User user, String otp, OtpPurpose expectedPurpose) {
+        if (user.getOtp() == null || user.getOtpExpiredAt() == null) {
+            throw new IllegalArgumentException("OTP không tồn tại");
+        }
+        // Reject old untagged OTPs rather than guessing their purpose.
+        if (user.getOtpPurpose() != expectedPurpose) {
+            throw new IllegalArgumentException("OTP không đúng mục đích");
+        }
+        if (!LocalDateTime.now().isBefore(user.getOtpExpiredAt())) {
+            throw new IllegalArgumentException("OTP đã hết hạn");
+        }
+        if (!passwordEncoder.matches(otp, user.getOtp())) {
+            throw new IllegalArgumentException("OTP không đúng");
+        }
+    }
+
+    private void clearOtp(User user) {
+        user.setOtp(null);
+        user.setOtpExpiredAt(null);
+        user.setOtpPurpose(null);
+    }
+
+    private void requirePasswordResetEligible(User user) {
+        if (user.getStatus() == UserStatus.PENDING_VERIFICATION) {
+            throw new IllegalArgumentException("Vui lòng xác thực email trước khi đặt lại mật khẩu");
+        }
+        if (user.getStatus() != UserStatus.ACTIVE || user.isLocked()) {
+            throw new IllegalArgumentException("Tài khoản không được phép đặt lại mật khẩu");
+        }
+    }
+
     private UserDTO convertToDTO(User user) {
         return UserDTO.builder()
                 .id(user.getId())

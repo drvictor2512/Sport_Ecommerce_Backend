@@ -34,6 +34,7 @@ public class User {
     // OTP
     private String otp;
     private LocalDateTime otpExpiredAt;
+    private OtpPurpose otpPurpose;
 
     // Lock account
     private int failedLoginAttempts;
