@@ -2,6 +2,9 @@ package backend.service;
 
 import backend.dto.product.ProductDTO;
 import backend.dto.product.ProductRequest;
+import backend.dto.product.ProductSearchRequest;
+import backend.dto.product.AdminProductSearchRequest;
+import backend.dto.common.PageResponse;
 import backend.exception.ResourceNotFoundException;
 import backend.model.Category;
 import backend.model.Product;
@@ -9,11 +12,12 @@ import backend.model.ProductStatus;
 import backend.model.SubCategory;
 import backend.repository.CategoryRepository;
 import backend.repository.ProductRepository;
+import backend.repository.ProductSearchFilter;
+import org.springframework.data.domain.Page;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -63,11 +67,8 @@ public class ProductService {
 
 
     /** Public catalog: the same visibility applies to anonymous, USER and ADMIN callers. */
-    public List<ProductDTO> getAllProducts() {
-        return productRepository.findByStatusInAndDeletedAtIsNull(PUBLIC_STATUSES)
-                .stream()
-                .map(this::convertToDTO)
-                .toList();
+    public PageResponse<ProductDTO> getAllProducts(ProductSearchRequest request) {
+        return search(request, PUBLIC_STATUSES, false);
     }
 
 
@@ -80,17 +81,14 @@ public class ProductService {
 
 
 
-    public List<ProductDTO> searchProducts(String name) {
-        return productRepository
-                .findByNameContainingIgnoreCaseAndStatusInAndDeletedAtIsNull(name, PUBLIC_STATUSES)
-                .stream()
-                .map(this::convertToDTO)
-                .toList();
+    public PageResponse<ProductDTO> searchProducts(ProductSearchRequest request) {
+        if (trimToNull(request.getName()) == null) throw new IllegalArgumentException("Tên tìm kiếm không được trống");
+        return getAllProducts(request);
     }
 
     /** Called only by the ADMIN-protected controller; no public visibility filter. */
-    public List<ProductDTO> getAdminProducts() {
-        return productRepository.findAll().stream().map(this::convertToDTO).toList();
+    public PageResponse<ProductDTO> getAdminProducts(AdminProductSearchRequest request) {
+        return search(request, request.getStatus() == null ? null : List.of(request.getStatus()), request.isIncludeDeleted());
     }
 
     public ProductDTO getAdminProductById(String id) {
@@ -142,36 +140,50 @@ public class ProductService {
         if (product.getImagePublicIds() != null && !product.getImagePublicIds().isEmpty())
             mediaService.queue(product.getImagePublicIds(), "PRODUCT_DELETED");
     }
-    public List<ProductDTO> getProductsBySubCategory(String subCategoryId) {
-        if (subCategoryId == null || subCategoryId.isBlank()) {
-            throw new IllegalArgumentException("ID danh mục con không được để trống");
-        }
-        if (!subCategoryExists(subCategoryId)) {
-            throw new ResourceNotFoundException("Danh mục con không tồn tại");
-        }
-
-        return productRepository
-                .findBySubCategoryIdAndStatusInAndDeletedAtIsNull(subCategoryId, PUBLIC_STATUSES)
-                .stream()
-                .map(this::convertToDTO)
-                .toList();
+    public PageResponse<ProductDTO> getProductsBySubCategory(String subCategoryId, ProductSearchRequest request) {
+        requireMatchingPath(subCategoryId, request.getSubCategoryId());
+        request.setSubCategoryId(subCategoryId);
+        return getAllProducts(request);
     }
-    public List<ProductDTO> getProductsByCategory(String categoryId) {
+    public PageResponse<ProductDTO> getProductsByCategory(String categoryId, ProductSearchRequest request) {
+        requireMatchingPath(categoryId, request.getCategoryId());
+        request.setCategoryId(categoryId);
+        return getAllProducts(request);
+    }
 
-        Category category = categoryRepository.findById(categoryId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục"));
+    private PageResponse<ProductDTO> search(ProductSearchRequest request, List<ProductStatus> statuses, boolean includeDeleted) {
+        var pageable = request.toPageable();
+        String categoryId = trimToNull(request.getCategoryId()), subId = trimToNull(request.getSubCategoryId());
+        List<String> subIds = null;
+        if (categoryId != null) {
+            Category category = categoryRepository.findById(categoryId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục"));
+            subIds = category.getSubCategories() == null ? List.of() : category.getSubCategories().stream()
+                    .map(SubCategory::getId).filter(id -> id != null && !id.isBlank()).distinct().toList();
+            if (subId != null) {
+                if (!subIds.contains(subId)) throw new IllegalArgumentException("Danh mục con không thuộc danh mục đã chọn");
+                subIds = List.of(subId);
+            }
+        } else if (subId != null) {
+            if (!subCategoryExists(subId)) throw new ResourceNotFoundException("Danh mục con không tồn tại");
+            subIds = List.of(subId);
+        }
+        if (subIds != null && subIds.isEmpty()) return PageResponse.from(Page.<ProductDTO>empty(pageable));
+        var filter = new ProductSearchFilter(trimToNull(request.getName()), trimToNull(request.getBrand()), subIds,
+                request.getMinPrice(), request.getMaxPrice(), statuses, includeDeleted);
+        return PageResponse.from(productRepository.findProducts(filter, pageable).map(this::convertToDTO));
+    }
 
-        if (category.getSubCategories() == null) {
-            return List.of();
-        }
-        List<Product> products = new ArrayList<>();
-        for (SubCategory subCategory : category.getSubCategories()) {
-            List<Product> subCategoryProducts = productRepository.findBySubCategoryIdAndStatusInAndDeletedAtIsNull(subCategory.getId(), PUBLIC_STATUSES);
-            products.addAll(subCategoryProducts);
-        }
-        return products.stream()
-                .map(this::convertToDTO)
-                .toList();
+    private void requireMatchingPath(String pathId, String queryId) {
+        if (pathId == null || pathId.isBlank()) throw new IllegalArgumentException("ID danh mục không được trống");
+        if (queryId != null && !pathId.equals(trimToNull(queryId)))
+            throw new IllegalArgumentException("ID trong query không khớp đường dẫn");
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private boolean subCategoryExists(String subCategoryId) {

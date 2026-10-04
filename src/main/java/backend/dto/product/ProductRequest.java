@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.groups.Default;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -37,6 +38,7 @@ public class ProductRequest {
 
     @NotNull(message = "Giá sản phẩm không được để trống")
     @Positive(message = "Giá sản phẩm phải lớn hơn 0")
+    @Digits(integer = 15, fraction = 4, message = "Giá tối đa 15 chữ số nguyên và 4 chữ số thập phân")
     private BigDecimal price;
 
     @NotNull(message = "Số lượng tồn kho không được để trống")

@@ -6,6 +6,8 @@ import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.IndexOptions;
 import com.mongodb.client.model.Collation;
 import org.bson.Document;
+import org.bson.types.Decimal128;
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
@@ -67,7 +69,7 @@ public final class DataSchema {
         }
         Audit audit = audit();
         if (!audit.safe() || audit.updatesRequired() != 0) {
-            throw new IllegalStateException("Canonical keys/versions are not ready. Run SchemaTool audit before starting the API");
+            throw new IllegalStateException("Canonical keys/versions/product prices are not ready. Run SchemaTool audit before starting the API");
         }
     }
 
@@ -82,6 +84,24 @@ public final class DataSchema {
                 Object id = document.get("_id");
                 Document fields = new Document();
                 Document predicate = new Document("_id", id);
+                if (collection.equals("products")) {
+                    try {
+                        Object originalPrice = document.get("price");
+                        BigDecimal value;
+                        if (originalPrice instanceof Decimal128 decimal) value = decimal.bigDecimalValue();
+                        else if (originalPrice instanceof String text) value = new BigDecimal(text.trim());
+                        else if (originalPrice instanceof Number number) value = new BigDecimal(number.toString());
+                        else throw new IllegalArgumentException();
+                        if (value.signum() <= 0) throw new IllegalArgumentException();
+                        // Decimal128 constructor refuses unrepresentable values rather than rounding money.
+                        Decimal128 price = new Decimal128(value);
+                        setIfDifferent(document, fields, "price", price);
+                        predicate.put("price", originalPrice);
+                    } catch (RuntimeException e) {
+                        issues.add("Invalid product price products: " + id);
+                        continue;
+                    }
+                }
                 try {
                     if (KEYS.containsKey(collection)) {
                         String source = switch (collection) { case "users" -> "email"; case "categories" -> "name"; default -> "code"; };

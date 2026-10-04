@@ -3,16 +3,17 @@ package backend.controller;
 
 import backend.dto.product.ProductDTO;
 import backend.dto.product.ProductRequest;
+import backend.dto.product.ProductSearchRequest;
+import backend.dto.common.PageResponse;
 import backend.dto.user.ApiResponse;
 import backend.service.ProductService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/products")
@@ -31,8 +32,8 @@ public class ProductController {
         );
     }
     @GetMapping
-    public ResponseEntity<ApiResponse<List<ProductDTO>>> getAllProducts() {
-        List<ProductDTO> products = productService.getAllProducts();
+    public ResponseEntity<ApiResponse<PageResponse<ProductDTO>>> getAllProducts(@Valid @ModelAttribute ProductSearchRequest request) {
+        var products = productService.getAllProducts(request);
         return ResponseEntity.ok(
                 ApiResponse.success(
                         products,
@@ -52,14 +53,16 @@ public class ProductController {
         );
     }
     @GetMapping("/category/{categoryId}")
-    public ResponseEntity<ApiResponse<List<ProductDTO>>> getProductsByCategory(@PathVariable String categoryId) {
-        return ResponseEntity.ok(ApiResponse.success(productService.getProductsByCategory(categoryId),
+    public ResponseEntity<ApiResponse<PageResponse<ProductDTO>>> getProductsByCategory(@PathVariable String categoryId,
+            @Valid @ModelAttribute ProductSearchRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(productService.getProductsByCategory(categoryId, request),
                 "Lấy sản phẩm theo danh mục thành công"));
     }
 
     @GetMapping("/subcategory/{subCategoryId}")
-    public ResponseEntity<ApiResponse<List<ProductDTO>>> getProductsBySubCategory(@PathVariable String subCategoryId) {
-        List<ProductDTO> products = productService.getProductsBySubCategory(subCategoryId);
+    public ResponseEntity<ApiResponse<PageResponse<ProductDTO>>> getProductsBySubCategory(@PathVariable String subCategoryId,
+            @Valid @ModelAttribute ProductSearchRequest request) {
+        var products = productService.getProductsBySubCategory(subCategoryId, request);
         return ResponseEntity.ok(
                 ApiResponse.success(
                         products,
@@ -69,8 +72,11 @@ public class ProductController {
     }
 
     @GetMapping("/search")
-    public ResponseEntity<ApiResponse<List<ProductDTO>>> searchProducts(@RequestParam String name) {
-        List<ProductDTO> products = productService.searchProducts(name);
+    public ResponseEntity<ApiResponse<PageResponse<ProductDTO>>> searchProducts(
+            @RequestParam @NotBlank(message = "Tên tìm kiếm không được để trống") String name,
+            @Valid @ModelAttribute ProductSearchRequest request) {
+        request.setName(name);
+        var products = productService.searchProducts(request);
 
         return ResponseEntity.ok(
                 ApiResponse.success(

@@ -127,7 +127,8 @@ public class GlobalExceptionHandler {
         e.getBindingResult().getAllErrors().forEach((error) -> {
             String fieldName = error instanceof FieldError fieldError
                     ? fieldError.getField() : error.getObjectName();
-            String errorMessage = error.getDefaultMessage();
+            String errorMessage = error instanceof FieldError fieldError && fieldError.isBindingFailure()
+                    ? "Giá trị thiếu hoặc sai định dạng" : error.getDefaultMessage();
             errors.put(fieldName, errorMessage);
         });
 

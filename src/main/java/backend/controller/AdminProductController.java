@@ -1,6 +1,9 @@
 package backend.controller;
 
 import backend.dto.product.ProductDTO;
+import backend.dto.product.AdminProductSearchRequest;
+import backend.dto.common.PageResponse;
+import jakarta.validation.Valid;
 import backend.dto.user.ApiResponse;
 import backend.service.ProductService;
 import org.springframework.http.ResponseEntity;
@@ -8,8 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
+import org.springframework.web.bind.annotation.ModelAttribute;
 
 /** SecurityConfig requires ADMIN for all requests under the admin namespace. */
 @RestController
@@ -22,8 +24,8 @@ public class AdminProductController {
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<ProductDTO>>> getProducts() {
-        return ResponseEntity.ok(ApiResponse.success(productService.getAdminProducts(),
+    public ResponseEntity<ApiResponse<PageResponse<ProductDTO>>> getProducts(@Valid @ModelAttribute AdminProductSearchRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(productService.getAdminProducts(request),
                 "Lấy danh sách sản phẩm quản trị thành công"));
     }
 

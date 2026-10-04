@@ -27,6 +27,7 @@ public class Product {
     private String description;
     private String brand;
 
+    @org.springframework.data.mongodb.core.mapping.Field(targetType = org.springframework.data.mongodb.core.mapping.FieldType.DECIMAL128)
     private BigDecimal price;
     private int stockQuantity;
 

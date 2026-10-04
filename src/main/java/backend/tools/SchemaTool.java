@@ -31,7 +31,7 @@ public final class SchemaTool {
             audit.issues().forEach(System.out::println); // IDs only; no email, URI, password or token.
             if (apply) {
                 schema.apply();
-                System.out.println("Canonical keys and indexes are ready. No documents deleted.");
+                System.out.println("Canonical keys, product prices and indexes are ready. No documents deleted.");
             }
         }
     }
