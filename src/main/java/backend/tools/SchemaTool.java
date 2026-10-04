@@ -29,9 +29,19 @@ public final class SchemaTool {
             DataSchema.Audit audit = schema.audit();
             System.out.println("Documents=" + audit.documents() + ", updatesRequired=" + audit.updatesRequired());
             audit.issues().forEach(System.out::println); // IDs only; no email, URI, password or token.
+            if (!apply) {
+                System.out.println("DataAuditSafe=" + audit.safe());
+                // Empty/new databases may need indexes even when no document needs backfill.
+                try {
+                    schema.requireReady();
+                    System.out.println("ApiReady=true");
+                } catch (IllegalStateException e) {
+                    System.out.println("ApiReady=false: " + e.getMessage());
+                }
+            }
             if (apply) {
                 schema.apply();
-                System.out.println("Canonical keys, product prices and indexes are ready. No documents deleted.");
+                System.out.println("Canonical keys, product prices, coupon rules and indexes are ready. No documents deleted.");
             }
         }
     }

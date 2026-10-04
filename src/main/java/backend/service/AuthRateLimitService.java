@@ -32,13 +32,18 @@ public class AuthRateLimitService {
     }
 
     private void reserve(String id, int limit, long endsAt, long now) {
+        // Create the bucket independently of quota reservation. Concurrent first upserts may
+        // hit the unique _id constraint even though the bucket still has free capacity.
         try {
-            AuthRateLimit result = mongo.findAndModify(Query.query(Criteria.where("_id").is(id).and("count").lt(limit)),
-                    new Update().inc("count", 1).setOnInsert("expiresAt", Instant.ofEpochSecond(endsAt)),
-                    FindAndModifyOptions.options().upsert(true).returnNew(true), AuthRateLimit.class);
-            if (result == null) throw new IllegalStateException("Rate-limit update did not return a counter");
+            mongo.upsert(Query.query(Criteria.where("_id").is(id)),
+                    new Update().setOnInsert("count", 0L).setOnInsert("expiresAt", Instant.ofEpochSecond(endsAt)),
+                    AuthRateLimit.class);
         } catch (DuplicateKeyException e) {
-            // _id is unique: once the existing bucket is full, an upsert cannot create another.
+            // Another request initialized this bucket. Reserve against that existing counter.
+        }
+        AuthRateLimit result = mongo.findAndModify(Query.query(Criteria.where("_id").is(id).and("count").lt(limit)),
+                new Update().inc("count", 1), FindAndModifyOptions.options().returnNew(true), AuthRateLimit.class);
+        if (result == null) {
             throw new OtpRateLimitException("Quá nhiều yêu cầu xác thực. Vui lòng chờ rồi thử lại", Math.max(1, endsAt - now));
         }
     }

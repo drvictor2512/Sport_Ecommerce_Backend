@@ -98,6 +98,12 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error(e.getMessage(), HttpStatus.CONFLICT.value()));
     }
 
+    @ExceptionHandler(CouponNotApplicableException.class)
+    public ResponseEntity<?> handleCouponNotApplicable(CouponNotApplicableException e) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(ApiResponse.error(e.getMessage(), HttpStatus.UNPROCESSABLE_ENTITY.value()));
+    }
+
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<?> handleDuplicateKey(DuplicateKeyException e) {
         // A database constraint may catch a concurrent duplicate after the service pre-check.

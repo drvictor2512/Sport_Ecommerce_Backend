@@ -53,8 +53,6 @@ public class SecurityConfig {
                                 "/api/products/**",
                                 "/api/categories",
                                 "/api/categories/**",
-                                "/api/coupons",
-                                "/api/coupons/**",
                                 "/api/products/subcategory/**",
                                 "/api/products/search/**"
                         ).permitAll()
@@ -69,7 +67,6 @@ public class SecurityConfig {
                                 HttpMethod.POST,
                                 "/api/products",
                                 "/api/categories",
-                                "/api/coupons",
                                 "/api/categories/**"
                         ).hasRole("ADMIN")
 
@@ -77,7 +74,6 @@ public class SecurityConfig {
                                 HttpMethod.PUT,
                                 "/api/products/**",
                                 "/api/categories/**",
-                                "/api/coupons/**",
                                 "/api/products/subcategory/**"
                         ).hasRole("ADMIN")
 
@@ -85,7 +81,6 @@ public class SecurityConfig {
                                 HttpMethod.DELETE,
                                 "/api/products/**",
                                 "/api/categories/**",
-                                "/api/coupons/**",
                                 "/api/products/subcategory/**"
                         ).hasRole("ADMIN")
                         .anyRequest().authenticated()

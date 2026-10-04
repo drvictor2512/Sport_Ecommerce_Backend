@@ -8,6 +8,9 @@ import com.mongodb.client.model.Collation;
 import org.bson.Document;
 import org.bson.types.Decimal128;
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
@@ -69,7 +72,7 @@ public final class DataSchema {
         }
         Audit audit = audit();
         if (!audit.safe() || audit.updatesRequired() != 0) {
-            throw new IllegalStateException("Canonical keys/versions/product prices are not ready. Run SchemaTool audit before starting the API");
+            throw new IllegalStateException("Canonical keys, versions, product prices or coupon rules are not ready. Run SchemaTool audit before starting the API");
         }
     }
 
@@ -99,6 +102,14 @@ public final class DataSchema {
                         predicate.put("price", originalPrice);
                     } catch (RuntimeException e) {
                         issues.add("Invalid product price products: " + id);
+                        continue;
+                    }
+                }
+                if (collection.equals("coupons")) {
+                    try {
+                        planCoupon(document, fields, predicate);
+                    } catch (RuntimeException e) {
+                        issues.add("Invalid coupon policy coupons: " + id);
                         continue;
                     }
                 }
@@ -139,6 +150,93 @@ public final class DataSchema {
 
     private void setIfDifferent(Document document, Document fields, String field, Object value) {
         if (!Objects.equals(document.get(field), value)) fields.put(field, value);
+    }
+
+    private void planCoupon(Document document, Document fields, Document predicate) {
+        String type = normalizedEnum(document.getString("discountType"), "FIXED", "PERCENT");
+        String status = normalizedEnum(document.getString("status"), "ACTIVE", "INACTIVE");
+        setWithPredicate(document, fields, predicate, "discountType", type);
+        setWithPredicate(document, fields, predicate, "status", status);
+
+        Decimal128 discountValue = requiredPositiveDecimal(document, "discountValue");
+        Decimal128 minimum = optionalNonNegativeDecimal(document, "minOrderAmount", new Decimal128(BigDecimal.ZERO));
+        Decimal128 maximum = optionalPositiveDecimal(document, "maxDiscountAmount");
+        if (type.equals("PERCENT")) {
+            if (discountValue.bigDecimalValue().compareTo(BigDecimal.valueOf(100)) > 0 || maximum == null) {
+                throw new IllegalArgumentException();
+            }
+        }
+        setWithPredicate(document, fields, predicate, "discountValue", discountValue);
+        setWithPredicate(document, fields, predicate, "minOrderAmount", minimum);
+        if (maximum != null) setWithPredicate(document, fields, predicate, "maxDiscountAmount", maximum);
+
+        int usageLimit = requiredNonNegativeInt(document.get("usageLimit"));
+        int usedCount = document.containsKey("usedCount") && document.get("usedCount") != null
+                ? requiredNonNegativeInt(document.get("usedCount")) : 0;
+        if (usageLimit > 0 && usedCount > usageLimit) throw new IllegalArgumentException();
+        if (!document.containsKey("usedCount") || document.get("usedCount") == null) {
+            setWithPredicate(document, fields, predicate, "usedCount", usedCount);
+        }
+
+        Instant start = instant(document.get("startDate"));
+        Instant end = instant(document.get("endDate"));
+        if (!start.isBefore(end)) throw new IllegalArgumentException();
+    }
+
+    private String normalizedEnum(String value, String... allowed) {
+        if (value == null) throw new IllegalArgumentException();
+        String normalized = value.trim().toUpperCase(Locale.ROOT);
+        if (Arrays.stream(allowed).noneMatch(normalized::equals)) throw new IllegalArgumentException();
+        return normalized;
+    }
+
+    private Decimal128 requiredPositiveDecimal(Document document, String field) {
+        Decimal128 value = decimal(document.get(field));
+        if (value.bigDecimalValue().signum() <= 0) throw new IllegalArgumentException();
+        return value;
+    }
+
+    private Decimal128 optionalNonNegativeDecimal(Document document, String field, Decimal128 defaultValue) {
+        if (!document.containsKey(field) || document.get(field) == null) return defaultValue;
+        Decimal128 value = decimal(document.get(field));
+        if (value.bigDecimalValue().signum() < 0) throw new IllegalArgumentException();
+        return value;
+    }
+
+    private Decimal128 optionalPositiveDecimal(Document document, String field) {
+        if (!document.containsKey(field) || document.get(field) == null) return null;
+        return requiredPositiveDecimal(document, field);
+    }
+
+    private Decimal128 decimal(Object original) {
+        BigDecimal value;
+        if (original instanceof Decimal128 decimal) value = decimal.bigDecimalValue();
+        else if (original instanceof String text) value = new BigDecimal(text.trim());
+        else if (original instanceof Number number) value = new BigDecimal(number.toString());
+        else throw new IllegalArgumentException();
+        return new Decimal128(value);
+    }
+
+    private int requiredNonNegativeInt(Object value) {
+        if (!(value instanceof Integer || value instanceof Long)) throw new IllegalArgumentException();
+        long number = ((Number) value).longValue();
+        if (number < 0 || number > Integer.MAX_VALUE) throw new IllegalArgumentException();
+        return (int) number;
+    }
+
+    private Instant instant(Object value) {
+        if (value instanceof Date date) return date.toInstant();
+        if (value instanceof LocalDateTime local) return local.toInstant(ZoneOffset.UTC);
+        if (value instanceof Instant instant) return instant;
+        throw new IllegalArgumentException();
+    }
+
+    private void setWithPredicate(Document document, Document fields, Document predicate, String field, Object value) {
+        Object original = document.get(field);
+        if (!Objects.equals(original, value)) {
+            fields.put(field, value);
+            predicate.put(field, document.containsKey(field) ? original : new Document("$exists", false));
+        }
     }
 
     private String uniqueIndexName(String collection) { return "uq_" + collection + "_" + KEYS.get(collection) + "_v1"; }

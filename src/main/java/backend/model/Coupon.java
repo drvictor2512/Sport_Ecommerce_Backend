@@ -6,6 +6,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
+import org.springframework.data.mongodb.core.mapping.FieldType;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -28,10 +30,13 @@ public class Coupon {
     @org.springframework.data.annotation.LastModifiedDate
     private LocalDateTime updatedAt;
 
-    private String discountType;
+    private CouponDiscountType discountType;
+    @Field(targetType = FieldType.DECIMAL128)
     private BigDecimal discountValue;
 
+    @Field(targetType = FieldType.DECIMAL128)
     private BigDecimal minOrderAmount;
+    @Field(targetType = FieldType.DECIMAL128)
     private BigDecimal maxDiscountAmount;
 
     private LocalDateTime startDate;
@@ -40,5 +45,5 @@ public class Coupon {
     private int usageLimit;
     private int usedCount;
 
-    private String status;
+    private CouponStatus status;
 }

@@ -7,6 +7,10 @@ import backend.dto.product.ProductSearchRequest;
 import backend.dto.common.PageResponse;
 import backend.dto.user.ApiResponse;
 import backend.service.ProductService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springdoc.core.annotations.ParameterObject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,10 +22,17 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/products")
+@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Thành công")
+@Tag(name = "Products", description = "Catalog công khai; các thao tác ghi yêu cầu ADMIN")
 public class ProductController {
     @Autowired
     private ProductService productService;
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Tạo sản phẩm (ADMIN)", description = "Multipart: cần 1–6 ảnh, các field thông tin sản phẩm bắt buộc. subCategoryId phải tồn tại.")
+    @SecurityRequirement(name = "bearerAuth")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Đã tạo sản phẩm")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "413", description = "Vượt dung lượng upload")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502", description = "Dịch vụ ảnh không khả dụng")
     public ResponseEntity<ApiResponse<ProductDTO>>
     createProduct(@Validated(ProductRequest.Create.class) @ModelAttribute ProductRequest request) {
         ProductDTO product = productService.createProduct(request);
@@ -33,7 +44,9 @@ public class ProductController {
         );
     }
     @GetMapping
-    public ResponseEntity<ApiResponse<PageResponse<ProductDTO>>> getAllProducts(@Valid @ModelAttribute ProductSearchRequest request) {
+    @Operation(summary = "Danh sách sản phẩm công khai", description = "Chỉ ACTIVE và OUT_OF_STOCK chưa xóa mềm, kể cả khi gọi bằng ADMIN. Hết hàng vẫn hiển thị. Filter kết hợp bằng AND; kết quả nằm trong data.content.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Danh mục/danh mục con dùng để filter không tồn tại")
+    public ResponseEntity<ApiResponse<PageResponse<ProductDTO>>> getAllProducts(@ParameterObject @Valid @ModelAttribute ProductSearchRequest request) {
         var products = productService.getAllProducts(request);
         return ResponseEntity.ok(
                 ApiResponse.success(
@@ -44,6 +57,8 @@ public class ProductController {
     }
 
     @GetMapping("/{id}")
+    @Operation(summary = "Chi tiết sản phẩm công khai")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Không tồn tại, INACTIVE hoặc đã xóa mềm")
     public ResponseEntity<ApiResponse<ProductDTO>> getProductById(@PathVariable String id) {
         ProductDTO product = productService.getProductById(id);
         return ResponseEntity.ok(
@@ -54,15 +69,19 @@ public class ProductController {
         );
     }
     @GetMapping("/category/{categoryId}")
+    @Operation(summary = "Sản phẩm thuộc danh mục", description = "categoryId trên đường dẫn là bắt buộc và không được khác categoryId trong query. Áp dụng cùng quy tắc hiển thị và phân trang của catalog công khai.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Danh mục dùng để filter không tồn tại")
     public ResponseEntity<ApiResponse<PageResponse<ProductDTO>>> getProductsByCategory(@PathVariable String categoryId,
-            @Valid @ModelAttribute ProductSearchRequest request) {
+            @ParameterObject @Valid @ModelAttribute ProductSearchRequest request) {
         return ResponseEntity.ok(ApiResponse.success(productService.getProductsByCategory(categoryId, request),
                 "Lấy sản phẩm theo danh mục thành công"));
     }
 
     @GetMapping("/subcategory/{subCategoryId}")
+    @Operation(summary = "Sản phẩm thuộc danh mục con", description = "subCategoryId trên đường dẫn không được khác subCategoryId trong query. Áp dụng cùng quy tắc catalog công khai.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Danh mục/danh mục con dùng để filter không tồn tại")
     public ResponseEntity<ApiResponse<PageResponse<ProductDTO>>> getProductsBySubCategory(@PathVariable String subCategoryId,
-            @Valid @ModelAttribute ProductSearchRequest request) {
+            @ParameterObject @Valid @ModelAttribute ProductSearchRequest request) {
         var products = productService.getProductsBySubCategory(subCategoryId, request);
         return ResponseEntity.ok(
                 ApiResponse.success(
@@ -73,9 +92,11 @@ public class ProductController {
     }
 
     @GetMapping("/search")
+    @Operation(summary = "Tìm sản phẩm theo tên", description = "name bắt buộc và không được trống. Tìm chuỗi con không phân biệt hoa/thường, không thực thi regex do client gửi.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Danh mục/danh mục con dùng để filter không tồn tại")
     public ResponseEntity<ApiResponse<PageResponse<ProductDTO>>> searchProducts(
             @RequestParam @NotBlank(message = "Tên tìm kiếm không được để trống") String name,
-            @Valid @ModelAttribute ProductSearchRequest request) {
+            @ParameterObject @Valid @ModelAttribute ProductSearchRequest request) {
         request.setName(name);
         var products = productService.searchProducts(request);
 
@@ -87,6 +108,12 @@ public class ProductController {
         );
     }
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Cập nhật sản phẩm (ADMIN)", description = "Gửi đủ field bắt buộc, không phải PATCH. Bỏ images để giữ ảnh cũ; gửi ảnh mới để thay toàn bộ bộ ảnh. Không cập nhật sản phẩm đã xóa mềm.")
+    @SecurityRequirement(name = "bearerAuth")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Không tìm thấy sản phẩm")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Sản phẩm đã xóa mềm hoặc có cập nhật đồng thời")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "413", description = "Vượt dung lượng upload")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502", description = "Dịch vụ ảnh không khả dụng")
     public ResponseEntity<ApiResponse<ProductDTO>> updateProduct(@PathVariable String id, @Valid @ModelAttribute ProductRequest request
     ) {
         ProductDTO product = productService.updateProduct(id, request);
@@ -99,6 +126,10 @@ public class ProductController {
     }
 
     @DeleteMapping("/{id}")
+    @Operation(summary = "Xóa mềm sản phẩm (ADMIN)", description = "Giữ document và ảnh để có thể khôi phục. Xóa lại sản phẩm đã xóa mềm là thao tác an toàn, không tạo lần xóa mới.")
+    @SecurityRequirement(name = "bearerAuth")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Không tìm thấy sản phẩm")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Có cập nhật đồng thời")
     public ResponseEntity<ApiResponse<Void>>
     deleteProduct(@PathVariable String id, Authentication authentication) {
         productService.deleteProduct(id, authentication.getName());

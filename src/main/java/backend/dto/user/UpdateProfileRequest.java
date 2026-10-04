@@ -1,6 +1,7 @@
 package backend.dto.user;
 
 import backend.validation.NonEmptyFile;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,6 +19,7 @@ public class UpdateProfileRequest {
     private String phone;
     private String address;
     @NonEmptyFile
+    @Schema(type = "string", format = "binary", description = "Bỏ qua để giữ avatar cũ; PNG/JPEG tối đa 2MB")
     private MultipartFile avatar;
 }
 
