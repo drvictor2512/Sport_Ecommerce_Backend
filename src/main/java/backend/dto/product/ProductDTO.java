@@ -37,6 +37,9 @@ public class ProductDTO {
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private LocalDateTime deletedAt;
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private ProductLifecycleAuditDTO lifecycleAudit;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

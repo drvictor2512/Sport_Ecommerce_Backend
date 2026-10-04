@@ -4,8 +4,10 @@ import backend.dto.product.ProductDTO;
 import backend.dto.product.ProductRequest;
 import backend.dto.product.ProductSearchRequest;
 import backend.dto.product.AdminProductSearchRequest;
+import backend.dto.product.ProductLifecycleAuditDTO;
 import backend.dto.common.PageResponse;
 import backend.exception.ResourceNotFoundException;
+import backend.exception.ResourceConflictException;
 import backend.model.Category;
 import backend.model.Product;
 import backend.model.ProductStatus;
@@ -16,6 +18,7 @@ import backend.repository.ProductSearchFilter;
 import org.springframework.data.domain.Page;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.security.authentication.BadCredentialsException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -36,7 +39,8 @@ public class ProductService {
 
     public ProductDTO createProduct(ProductRequest request) {
 
-        if (!subCategoryExists(request.getSubCategoryId())) {
+        String subCategoryId = trimToNull(request.getSubCategoryId());
+        if (!subCategoryExists(subCategoryId)) {
             throw new IllegalArgumentException("Danh mục con không tồn tại");
         }
         var uploaded = mediaService.uploadImages(request.getImages());
@@ -44,10 +48,10 @@ public class ProductService {
         List<String> publicIds = uploaded.stream().map(CloudinaryService.UploadedImage::publicId).toList();
 
         Product product = Product.builder()
-                .subCategoryId(request.getSubCategoryId())
-                .name(request.getName())
+                .subCategoryId(subCategoryId)
+                .name(request.getName().trim())
                 .description(request.getDescription())
-                .brand(request.getBrand())
+                .brand(trimToNull(request.getBrand()))
                 .price(request.getPrice())
                 .stockQuantity(request.getStockQuantity())
                 .imageUrls(imageUrls)
@@ -68,7 +72,7 @@ public class ProductService {
 
     /** Public catalog: the same visibility applies to anonymous, USER and ADMIN callers. */
     public PageResponse<ProductDTO> getAllProducts(ProductSearchRequest request) {
-        return search(request, PUBLIC_STATUSES, false);
+        return PageResponse.from(search(request, PUBLIC_STATUSES, false).map(this::convertToDTO));
     }
 
 
@@ -88,12 +92,13 @@ public class ProductService {
 
     /** Called only by the ADMIN-protected controller; no public visibility filter. */
     public PageResponse<ProductDTO> getAdminProducts(AdminProductSearchRequest request) {
-        return search(request, request.getStatus() == null ? null : List.of(request.getStatus()), request.isIncludeDeleted());
+        return PageResponse.from(search(request, request.getStatus() == null ? null : List.of(request.getStatus()),
+                request.isIncludeDeleted()).map(this::convertToAdminDTO));
     }
 
     public ProductDTO getAdminProductById(String id) {
         return productRepository.findById(id)
-                .map(this::convertToDTO)
+                .map(this::convertToAdminDTO)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm"));
     }
 
@@ -101,14 +106,18 @@ public class ProductService {
         Product product = productRepository.findById(id)
                         .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm"));
 
-        if (!subCategoryExists(request.getSubCategoryId())) {
+        if (product.getDeletedAt() != null) {
+            throw new ResourceConflictException("Sản phẩm đã xóa; cần khôi phục trước khi cập nhật");
+        }
+        String subCategoryId = trimToNull(request.getSubCategoryId());
+        if (!subCategoryExists(subCategoryId)) {
             throw new IllegalArgumentException("Danh mục con không tồn tại");
         }
 
-        product.setSubCategoryId(request.getSubCategoryId());
-        product.setName(request.getName());
+        product.setSubCategoryId(subCategoryId);
+        product.setName(request.getName().trim());
         product.setDescription(request.getDescription());
-        product.setBrand(request.getBrand());
+        product.setBrand(trimToNull(request.getBrand()));
         product.setPrice(request.getPrice());
         product.setStockQuantity(request.getStockQuantity());
         product.setStatus(request.getStatus());
@@ -133,12 +142,46 @@ public class ProductService {
     }
 
 
-    public void deleteProduct(String id) {
+    public void deleteProduct(String id, String actorId) {
+        requireActor(actorId);
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm"));
-        productRepository.delete(product);
-        if (product.getImagePublicIds() != null && !product.getImagePublicIds().isEmpty())
-            mediaService.queue(product.getImagePublicIds(), "PRODUCT_DELETED");
+        if (product.getDeletedAt() != null) return;
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC);
+        product.setDeletedAt(now);
+        product.setLastDeletedAt(now);
+        product.setLastDeletedBy(actorId);
+        product.setUpdatedAt(now);
+        // @Version protects this read-modify-save against concurrent update/delete/restore.
+        // Do not delete the document or queue its images: restore must retain them.
+        productRepository.save(product);
+    }
+
+    public ProductDTO restoreProduct(String id, String actorId) {
+        requireActor(actorId);
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm"));
+        if (product.getDeletedAt() == null) {
+            throw new ResourceConflictException("Sản phẩm chưa bị xóa; không thể khôi phục");
+        }
+        if (!subCategoryExists(product.getSubCategoryId())) {
+            throw new ResourceConflictException("Danh mục con của sản phẩm không còn tồn tại; cần xử lý dữ liệu trước khi khôi phục");
+        }
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC);
+        // Preserve a known legacy deletion time, but never invent the historical actor.
+        if (product.getLastDeletedAt() == null) product.setLastDeletedAt(product.getDeletedAt());
+        product.setDeletedAt(null);
+        product.setStatus(ProductStatus.INACTIVE);
+        product.setLastRestoredAt(now);
+        product.setLastRestoredBy(actorId);
+        product.setUpdatedAt(now);
+        return convertToAdminDTO(productRepository.save(product));
+    }
+
+    private void requireActor(String actorId) {
+        if (actorId == null || actorId.isBlank()) {
+            throw new BadCredentialsException("Không xác định được người thao tác");
+        }
     }
     public PageResponse<ProductDTO> getProductsBySubCategory(String subCategoryId, ProductSearchRequest request) {
         requireMatchingPath(subCategoryId, request.getSubCategoryId());
@@ -151,7 +194,7 @@ public class ProductService {
         return getAllProducts(request);
     }
 
-    private PageResponse<ProductDTO> search(ProductSearchRequest request, List<ProductStatus> statuses, boolean includeDeleted) {
+    private Page<Product> search(ProductSearchRequest request, List<ProductStatus> statuses, boolean includeDeleted) {
         var pageable = request.toPageable();
         String categoryId = trimToNull(request.getCategoryId()), subId = trimToNull(request.getSubCategoryId());
         List<String> subIds = null;
@@ -168,10 +211,10 @@ public class ProductService {
             if (!subCategoryExists(subId)) throw new ResourceNotFoundException("Danh mục con không tồn tại");
             subIds = List.of(subId);
         }
-        if (subIds != null && subIds.isEmpty()) return PageResponse.from(Page.<ProductDTO>empty(pageable));
+        if (subIds != null && subIds.isEmpty()) return Page.empty(pageable);
         var filter = new ProductSearchFilter(trimToNull(request.getName()), trimToNull(request.getBrand()), subIds,
                 request.getMinPrice(), request.getMaxPrice(), statuses, includeDeleted);
-        return PageResponse.from(productRepository.findProducts(filter, pageable).map(this::convertToDTO));
+        return productRepository.findProducts(filter, pageable);
     }
 
     private void requireMatchingPath(String pathId, String queryId) {
@@ -206,5 +249,15 @@ public class ProductService {
                 .createdAt(product.getCreatedAt())
                 .updatedAt(product.getUpdatedAt())
                 .build();
+    }
+
+    private ProductDTO convertToAdminDTO(Product product) {
+        ProductDTO dto = convertToDTO(product);
+        if (product.getLastDeletedAt() != null || product.getLastDeletedBy() != null
+                || product.getLastRestoredAt() != null || product.getLastRestoredBy() != null) {
+            dto.setLifecycleAudit(new ProductLifecycleAuditDTO(product.getLastDeletedAt(), product.getLastDeletedBy(),
+                    product.getLastRestoredAt(), product.getLastRestoredBy()));
+        }
+        return dto;
     }
 }

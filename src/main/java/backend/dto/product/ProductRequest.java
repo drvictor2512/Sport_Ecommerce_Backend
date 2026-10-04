@@ -27,13 +27,17 @@ public class ProductRequest {
     public interface Create extends Default {}
 
     @NotBlank(message = "ID danh mục con không được để trống")
+    @Size(max = 100, message = "ID danh mục con tối đa 100 ký tự")
     private String subCategoryId;
 
     @NotBlank(message = "Tên sản phẩm không được để trống")
+    @Size(max = 120, message = "Tên sản phẩm tối đa 120 ký tự")
     private String name;
 
+    @Size(max = 5000, message = "Mô tả sản phẩm tối đa 5000 ký tự")
     private String description;
 
+    @Size(max = 80, message = "Hãng tối đa 80 ký tự")
     private String brand;
 
     @NotNull(message = "Giá sản phẩm không được để trống")

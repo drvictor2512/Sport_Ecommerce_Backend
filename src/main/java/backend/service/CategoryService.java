@@ -251,7 +251,7 @@ public class CategoryService {
 
     private void ensureNoProducts(List<String> subCategoryIds, String message) {
         if (!subCategoryIds.isEmpty() && productRepository.existsBySubCategoryIdIn(subCategoryIds)) {
-            throw new IllegalArgumentException(message + ". Vui lòng chuyển hoặc xóa sản phẩm trước");
+            throw new IllegalArgumentException(message + ", kể cả sản phẩm đã xóa mềm. Cần khôi phục và chuyển sản phẩm sang danh mục khác trước");
         }
     }
 
