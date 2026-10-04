@@ -12,5 +12,8 @@ import lombok.NoArgsConstructor;
 public class ResendRegisterRequest {
     @NotBlank(message = "Email không được để trống")
     @Email(message = "Email không hợp lệ")
+    @jakarta.validation.constraints.Size(max = 254, message = "Email tối đa 254 ký tự")
     private String email;
+
+    public void setEmail(String email) { this.email = backend.util.AccountText.emailInput(email); }
 }

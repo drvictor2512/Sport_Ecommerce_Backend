@@ -23,4 +23,6 @@ public class CouponDTO {
     private int usageLimit;
     private int usedCount;
     private String status;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 }

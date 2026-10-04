@@ -6,6 +6,9 @@ import backend.dto.category.SubCategoryDTO;
 import backend.dto.category.SubCategoryRequest;
 import backend.model.Category;
 import backend.model.SubCategory;
+import backend.exception.ResourceConflictException;
+import backend.exception.ResourceNotFoundException;
+import backend.util.CatalogText;
 import backend.repository.CategoryRepository;
 import backend.repository.ProductRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,18 +33,18 @@ public class CategoryService {
 
     public CategoryDTO createCategory(CategoryRequest request) {
 
-        if (categoryRepository.existsByName(request.getName())) {
-            throw new IllegalArgumentException("Tên danh mục đã tồn tại");
-        }
+        String name = CatalogText.categoryName(request.getName());
+        ensureUniqueName(name, null);
 
         List<SubCategory> subCategories = resolveSubCategories(List.of(), request.getSubCategories());
 
         Category category = Category.builder()
-                .name(request.getName())
+                .name(name)
+                .nameKey(CatalogText.categoryKey(name))
                 .description(request.getDescription())
                 .subCategories(subCategories)
-                .createdAt(LocalDateTime.now())
-                .updatedAt(LocalDateTime.now())
+                .createdAt(LocalDateTime.now(java.time.ZoneOffset.UTC))
+                .updatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC))
                 .build();
 
         return convertToDTO(categoryRepository.save(category));
@@ -59,7 +62,7 @@ public class CategoryService {
 
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ResourceNotFoundException(
                                 "Không tìm thấy danh mục"
                         )
                 );
@@ -74,10 +77,13 @@ public class CategoryService {
 
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ResourceNotFoundException(
                                 "Không tìm thấy danh mục"
                         )
                 );
+
+        String name = CatalogText.categoryName(request.getName());
+        ensureUniqueName(name, category.getId());
 
         List<SubCategory> existing = subCategoriesOf(category);
         List<SubCategory> subCategories = resolveSubCategories(existing, request.getSubCategories());
@@ -89,10 +95,11 @@ public class CategoryService {
                 .toList();
         ensureNoProducts(removedIds, "Không thể bỏ danh mục con đang có sản phẩm");
 
-        category.setName(request.getName());
+        category.setName(name);
+        category.setNameKey(CatalogText.categoryKey(name));
         category.setDescription(request.getDescription());
         category.setSubCategories(subCategories);
-        category.setUpdatedAt(LocalDateTime.now());
+        category.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
 
         return convertToDTO(categoryRepository.save(category));
     }
@@ -100,7 +107,7 @@ public class CategoryService {
     public void deleteCategory(String id) {
 
         Category category = categoryRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy danh mục"));
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục"));
         List<String> subCategoryIds = subCategoriesOf(category).stream()
                 .map(SubCategory::getId)
                 .toList();
@@ -111,7 +118,7 @@ public class CategoryService {
     public SubCategoryDTO createSubCategory(String categoryId, SubCategoryRequest request) {
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException("Không tìm thấy danh mục")
+                        new ResourceNotFoundException("Không tìm thấy danh mục")
                 );
 
         if (request.getId() != null) {
@@ -122,7 +129,7 @@ public class CategoryService {
         boolean exists = subCategories
                 .stream()
                 .anyMatch(subCategory ->
-                        subCategory.getName().equalsIgnoreCase(name)
+                        CatalogText.categoryKey(subCategory.getName()).equals(CatalogText.categoryKey(name))
                 );
 
         if (exists) {
@@ -135,7 +142,7 @@ public class CategoryService {
                 .build();
         subCategories.add(subCategory);
         category.setSubCategories(subCategories);
-        category.setUpdatedAt(LocalDateTime.now());
+        category.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
         categoryRepository.save(category);
         return SubCategoryDTO.builder()
                 .id(subCategory.getId())
@@ -145,7 +152,7 @@ public class CategoryService {
     public SubCategoryDTO updateSubCategory(String categoryId, String subCategoryId, SubCategoryRequest request) {
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException("Không tìm thấy danh mục")
+                        new ResourceNotFoundException("Không tìm thấy danh mục")
                 );
 
         SubCategory subCategory = subCategoriesOf(category)
@@ -155,7 +162,7 @@ public class CategoryService {
                 )
                 .findFirst()
                 .orElseThrow(() ->
-                        new IllegalArgumentException("Không tìm thấy danh mục con")
+                        new ResourceNotFoundException("Không tìm thấy danh mục con")
                 );
 
         if (request.getId() != null && !request.getId().equals(subCategoryId)) {
@@ -164,12 +171,12 @@ public class CategoryService {
         String name = requireSubCategoryName(request);
         boolean exists = subCategoriesOf(category).stream()
                 .anyMatch(item -> !item.getId().equals(subCategoryId)
-                        && item.getName().equalsIgnoreCase(name));
+                        && CatalogText.categoryKey(item.getName()).equals(CatalogText.categoryKey(name)));
         if (exists) {
             throw new IllegalArgumentException("Tên danh mục con đã tồn tại");
         }
         subCategory.setName(name);
-        category.setUpdatedAt(LocalDateTime.now());
+        category.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
         categoryRepository.save(category);
         return SubCategoryDTO.builder()
                 .id(subCategory.getId())
@@ -179,18 +186,18 @@ public class CategoryService {
     public void deleteSubCategory(String categoryId, String subCategoryId) {
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException("Không tìm thấy danh mục")
+                        new ResourceNotFoundException("Không tìm thấy danh mục")
                 );
 
         List<SubCategory> subCategories = new ArrayList<>(subCategoriesOf(category));
         boolean exists = subCategories.stream().anyMatch(item -> item.getId().equals(subCategoryId));
         if (!exists) {
-            throw new IllegalArgumentException("Không tìm thấy danh mục con");
+            throw new ResourceNotFoundException("Không tìm thấy danh mục con");
         }
         ensureNoProducts(List.of(subCategoryId), "Không thể xóa danh mục con đang có sản phẩm");
         subCategories.removeIf(item -> item.getId().equals(subCategoryId));
         category.setSubCategories(subCategories);
-        category.setUpdatedAt(LocalDateTime.now());
+        category.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
         categoryRepository.save(category);
     }
     private List<SubCategory> resolveSubCategories(List<SubCategory> existing, List<SubCategoryRequest> requests) {
@@ -203,7 +210,7 @@ public class CategoryService {
         Set<String> names = new HashSet<>();
         for (SubCategoryRequest request : requests) {
             String name = requireSubCategoryName(request);
-            if (!names.add(name.toLowerCase(Locale.ROOT))) {
+            if (!names.add(CatalogText.categoryKey(name))) {
                 throw new IllegalArgumentException("Tên danh mục con đã tồn tại");
             }
 
@@ -218,7 +225,7 @@ public class CategoryService {
             } else {
                 // Preserve IDs for older clients that only send unchanged names.
                 id = existing.stream()
-                        .filter(item -> item.getName().equalsIgnoreCase(name))
+                        .filter(item -> CatalogText.categoryKey(item.getName()).equals(CatalogText.categoryKey(name)))
                         .findFirst()
                         .map(SubCategory::getId)
                         .orElseGet(() -> UUID.randomUUID().toString());
@@ -235,7 +242,7 @@ public class CategoryService {
         if (request == null || request.getName() == null || request.getName().isBlank()) {
             throw new IllegalArgumentException("Tên danh mục con không được để trống");
         }
-        return request.getName().trim();
+        return CatalogText.categoryName(request.getName());
     }
 
     private List<SubCategory> subCategoriesOf(Category category) {
@@ -245,6 +252,13 @@ public class CategoryService {
     private void ensureNoProducts(List<String> subCategoryIds, String message) {
         if (!subCategoryIds.isEmpty() && productRepository.existsBySubCategoryIdIn(subCategoryIds)) {
             throw new IllegalArgumentException(message + ". Vui lòng chuyển hoặc xóa sản phẩm trước");
+        }
+    }
+
+    private void ensureUniqueName(String name, String excludedId) {
+        if (categoryRepository.existsByNameKeyAndIdNot(CatalogText.categoryKey(name), excludedId)
+                || categoryRepository.existsByNormalizedNameExcludingId(CatalogText.exactTrimmedRegex(name), excludedId)) {
+            throw new ResourceConflictException("Tên danh mục đã tồn tại");
         }
     }
 

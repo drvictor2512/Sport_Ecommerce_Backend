@@ -7,14 +7,13 @@ import backend.dto.user.UserDTO;
 import backend.model.User;
 import backend.model.UserStatus;
 import backend.repository.UserRepository;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.JwtException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import backend.util.AccountText;
 
 @Service
 public class AuthService {
@@ -23,84 +22,41 @@ public class AuthService {
     @Autowired
     private  PasswordEncoder passwordEncoder;
     @Autowired
-    private  JwtService jwtService;
+    private TokenSessionService tokenSessionService;
+    private static final String DUMMY_HASH = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12)
+            .encode("dummy-account-password-never-used-for-login");
 
     public LoginResponse login(LoginRequest request) {
 
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Email hoặc mật khẩu không đúng"
-                        )
-                );
-
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new IllegalArgumentException(
-                    "Email hoặc mật khẩu không đúng"
-            );
+        User user = userRepository.findByEmail(AccountText.emailKey(request.getEmail())).orElse(null);
+        boolean matches = passwordEncoder.matches(request.getPassword(), user == null ? DUMMY_HASH : user.getPassword());
+        if (!matches || user == null || user.isLocked() || user.getStatus() != UserStatus.ACTIVE || user.getRole() == null) {
+            throw new BadCredentialsException("Email hoặc mật khẩu không đúng, hoặc tài khoản không thể đăng nhập");
         }
 
-        if (user.isLocked()) {
-            throw new IllegalArgumentException(
-                    "Tài khoản đang bị khóa"
-            );
-        }
-
-        if (user.getStatus() == UserStatus.PENDING_VERIFICATION) {
-            throw new IllegalArgumentException("Vui lòng xác thực email trước khi đăng nhập");
-        }
-
-        if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new IllegalArgumentException("Tài khoản không hoạt động");
-        }
-
-        user = userRepository.updateLoginMetadata(user, LocalDateTime.now());
+        user = userRepository.updateLoginMetadata(user, LocalDateTime.now(java.time.ZoneOffset.UTC));
         if (user == null) {
-            throw new IllegalArgumentException("Tài khoản hoặc mật khẩu đã thay đổi. Vui lòng đăng nhập lại");
+            throw new BadCredentialsException("Tài khoản hoặc mật khẩu đã thay đổi. Vui lòng đăng nhập lại");
         }
-        String token = jwtService.generateToken(user);
-        String refreshToken = jwtService.generateRefreshToken(user);
+        TokenResponse tokens = tokenSessionService.start(user);
         UserDTO userDTO = convertToDTO(user);
         return LoginResponse.builder()
-                .token(token)
-                .refreshToken(refreshToken)
+                .token(tokens.getToken())
+                .refreshToken(tokens.getRefreshToken())
                 .user(userDTO)
                 .message("Đăng nhập thành công")
                 .build();
     }
 
     public TokenResponse refreshToken(String refreshToken) {
-        Claims claims;
-        try {
-            claims = jwtService.parseRefreshToken(refreshToken);
-        } catch (JwtException | IllegalArgumentException e) {
-            throw new BadCredentialsException("Refresh token không hợp lệ hoặc đã hết hạn");
-        }
+        return tokenSessionService.refresh(refreshToken);
+    }
 
-        User user = userRepository.findById(claims.getSubject())
-                .orElseThrow(() -> new BadCredentialsException("Refresh token không hợp lệ hoặc đã hết hạn"));
-        if (user.isLocked() || user.getStatus() != UserStatus.ACTIVE) {
-            throw new BadCredentialsException("Tài khoản không hoạt động hoặc đang bị khóa");
-        }
-
-        // Keep the original refresh token so refreshing does not extend its lifetime.
-        return new TokenResponse(jwtService.generateToken(user), refreshToken);
+    public void logout(String userId) {
+        tokenSessionService.logoutAll(userId);
     }
 
     private UserDTO convertToDTO(User user) {
-
-        return UserDTO.builder()
-                .id(user.getId())
-                .email(user.getEmail())
-                .fullName(user.getFullName())
-                .phone(user.getPhone())
-                .address(user.getAddress())
-                .avatar(user.getAvatar())
-                .role(user.getRole())
-                .status(user.getStatus())
-                .createdAt(user.getCreatedAt())
-                .updatedAt(user.getUpdatedAt())
-                .lastLogin(user.getLastLogin())
-                .build();
+        return backend.mapper.UserMapper.toDTO(user);
     }
 }

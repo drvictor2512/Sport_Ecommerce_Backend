@@ -20,6 +20,12 @@ public class UserController {
     @Autowired
     private  UserService userService;
 
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<UserDTO>> getCurrentUser(Authentication authentication) {
+        UserDTO user = userService.getUserById(authentication.getName());
+        return ResponseEntity.ok(ApiResponse.success(user, "Lấy thông tin tài khoản thành công"));
+    }
+
     @PutMapping("/password")
     public ResponseEntity<ApiResponse<Void>> changePassword(@Valid @RequestBody ChangePasswordRequest request, Authentication authentication) {
         String userId = authentication.getName();

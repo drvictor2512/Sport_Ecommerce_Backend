@@ -49,7 +49,7 @@ public class UserStateRepositoryImpl implements UserStateRepository {
         if (purpose == OtpPurpose.REGISTER) {
             update.set("status", UserStatus.ACTIVE);
         } else {
-            update.set("password", newPasswordHash);
+            update.set("password", newPasswordHash).inc("tokenVersion", 1);
         }
         return modify(currentOtp(expected, purpose, now), update);
     }
@@ -70,19 +70,38 @@ public class UserStateRepositoryImpl implements UserStateRepository {
     }
 
     @Override
-    public User updateProfileFields(User profile, boolean updateAvatar) {
+    public User updateProfileFields(User profile, boolean updateAvatar, String expectedAvatarPublicId) {
         Update update = new Update().set("fullName", profile.getFullName()).set("phone", profile.getPhone())
                 .set("address", profile.getAddress()).set("updatedAt", profile.getUpdatedAt());
         if (updateAvatar) {
-            update.set("avatar", profile.getAvatar());
+            update.set("avatar", profile.getAvatar()).set("avatarPublicId", profile.getAvatarPublicId());
         }
-        return modify(Criteria.where("_id").is(profile.getId()), update);
+        Criteria criteria = Criteria.where("_id").is(profile.getId()).and("status").is(UserStatus.ACTIVE)
+                .and("locked").ne(true);
+        if (updateAvatar) criteria.and("avatarPublicId").is(expectedAvatarPublicId);
+        return modify(criteria, update);
     }
 
     @Override
     public boolean changePasswordIfUnchanged(User expected, String newPasswordHash, LocalDateTime now) {
         return modify(eligible(expected, OtpPurpose.RESET_PASSWORD),
-                clearedOtp().set("password", newPasswordHash).set("updatedAt", now)) != null;
+                clearedOtp().set("password", newPasswordHash).inc("tokenVersion", 1).set("updatedAt", now)) != null;
+    }
+
+    @Override
+    public boolean revokeTokens(String userId, LocalDateTime now) {
+        return modify(Criteria.where("_id").is(userId).and("status").is(UserStatus.ACTIVE).and("locked").ne(true),
+                new Update().inc("tokenVersion", 1).set("updatedAt", now)) != null;
+    }
+
+    @Override
+    public User updateAccessIfUnchanged(User expected, backend.model.UserEnum role, boolean locked, LocalDateTime now) {
+        Criteria criteria = Criteria.where("_id").is(expected.getId()).and("tokenVersion").is(expected.getTokenVersion())
+                .and("role").is(expected.getRole()).and("status").is(expected.getStatus());
+        if (expected.isLocked()) criteria.and("locked").is(true);
+        else criteria.and("locked").ne(true);
+        return modify(criteria, clearedOtp().set("role", role).set("locked", locked).unset("lockedUntil")
+                .inc("tokenVersion", 1).set("updatedAt", now));
     }
 
     private Criteria eligible(User expected, OtpPurpose purpose) {
@@ -92,6 +111,8 @@ public class UserStateRepositoryImpl implements UserStateRepository {
         if (purpose == OtpPurpose.RESET_PASSWORD) {
             criteria.and("password").is(expected.getPassword());
         }
+        if (expected.getTokenVersion() == 0) criteria.and("tokenVersion").in(0L, null);
+        else criteria.and("tokenVersion").is(expected.getTokenVersion());
         return criteria;
     }
 

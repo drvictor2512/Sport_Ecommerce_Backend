@@ -37,7 +37,7 @@ public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDen
         writeError(response, HttpStatus.FORBIDDEN, "Bạn không có quyền thực hiện thao tác này");
     }
 
-    private void writeError(HttpServletResponse response, HttpStatus status, String message) throws IOException {
+    public void writeError(HttpServletResponse response, HttpStatus status, String message) throws IOException {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());

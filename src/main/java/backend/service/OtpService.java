@@ -8,6 +8,7 @@ import backend.model.User;
 import backend.model.UserEnum;
 import backend.model.UserStatus;
 import backend.repository.UserRepository;
+import backend.util.AccountText;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -33,7 +34,7 @@ public class OtpService {
 
     @Autowired
     public OtpService(UserRepository userRepository, PasswordEncoder passwordEncoder, ResendService resendService) {
-        this(userRepository, passwordEncoder, resendService, Clock.systemDefaultZone());
+        this(userRepository, passwordEncoder, resendService, Clock.systemUTC());
     }
 
     OtpService(UserRepository userRepository, PasswordEncoder passwordEncoder, ResendService resendService, Clock clock) {
@@ -44,7 +45,8 @@ public class OtpService {
     }
 
     public void register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
+        String email = AccountText.emailKey(request.getEmail());
+        if (userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("Email đã được sử dụng");
         }
         if (!request.getPassword().equals(request.getConfirmPassword())) {
@@ -52,7 +54,7 @@ public class OtpService {
         }
         LocalDateTime now = now();
         String otp = generateOtp();
-        User user = User.builder().email(request.getEmail()).password(passwordEncoder.encode(request.getPassword()))
+        User user = User.builder().email(email).emailKey(email).password(passwordEncoder.encode(request.getPassword()))
                 .fullName(request.getFullName()).phone(request.getPhone()).address(request.getAddress())
                 .status(UserStatus.PENDING_VERIFICATION).role(UserEnum.USER)
                 .otp(passwordEncoder.encode(otp)).otpPurpose(OtpPurpose.REGISTER).otpExpiredAt(now.plusMinutes(5))
@@ -191,7 +193,7 @@ public class OtpService {
     }
 
     private User findUser(String email) {
-        return userRepository.findByEmail(email).orElseThrow(() -> new IllegalArgumentException("Email không tồn tại"));
+        return userRepository.findByEmail(AccountText.emailKey(email)).orElseThrow(() -> new IllegalArgumentException("Email không tồn tại"));
     }
 
     private IllegalArgumentException changedOtp() {

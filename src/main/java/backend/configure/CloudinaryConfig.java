@@ -17,11 +17,7 @@ public class CloudinaryConfig {
 
     @Bean
     public Cloudinary cloudinary() {
-        return new Cloudinary(
-                "cloudinary://" +
-                        apiKey + ":" +
-                        apiSecret + "@" +
-                        cloudName
-        );
+        return new Cloudinary(java.util.Map.of("cloud_name", cloudName, "api_key", apiKey,
+                "api_secret", apiSecret, "secure", true));
     }
 }

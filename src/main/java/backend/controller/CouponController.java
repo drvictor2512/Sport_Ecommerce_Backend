@@ -22,10 +22,10 @@ public class CouponController {
     public ResponseEntity<ApiResponse<CouponDTO>> createCoupon(@Valid @RequestBody CouponRequest request) {
         CouponDTO coupon = couponService.createCoupon(request);
 
-        return ResponseEntity.ok(
+        return ResponseEntity.status(201).body(
                 ApiResponse.success(
                         coupon,
-                        "Thêm mã giảm giá thành công"
+                        "Thêm mã giảm giá thành công", 201
                 )
         );
     }

@@ -4,6 +4,10 @@ import backend.dto.coupon.CouponDTO;
 import backend.dto.coupon.CouponRequest;
 import backend.model.Coupon;
 import backend.repository.CouponRepository;
+import backend.exception.ResourceConflictException;
+import backend.exception.ResourceNotFoundException;
+import backend.util.CatalogText;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -16,15 +20,14 @@ public class CouponService {
     private CouponRepository couponRepository;
 
     public CouponDTO createCoupon(CouponRequest request) {
-        if (couponRepository.existsByCode(request.getCode())) {
-            throw new IllegalArgumentException("Mã giảm giá đã tồn tại");
-        }
-
-        if (request.getStartDate().isAfter(request.getEndDate())) {
-            throw new IllegalArgumentException("Ngày bắt đầu phải trước ngày kết thúc");
-        }
+        String code = CatalogText.couponCode(request.getCode());
+        validateDates(request);
+        ensureUniqueCode(code, null);
         Coupon coupon = Coupon.builder()
-                .code(request.getCode())
+                .code(code)
+                .codeKey(code)
+                .createdAt(LocalDateTime.now(java.time.ZoneOffset.UTC))
+                .updatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC))
                 .discountType(request.getDiscountType())
                 .discountValue(request.getDiscountValue())
                 .minOrderAmount(request.getMinOrderAmount())
@@ -50,7 +53,7 @@ public class CouponService {
 
         Coupon coupon = couponRepository.findById(id)
                         .orElseThrow(() ->
-                                new IllegalArgumentException(
+                                new ResourceNotFoundException(
                                         "Không tìm thấy mã giảm giá"
                                 )
                         );
@@ -59,15 +62,19 @@ public class CouponService {
     }
 
     public CouponDTO getCouponByCode(String code) {
-
-        Coupon coupon = couponRepository.findByCode(code)
-                        .orElseThrow(() ->
-                                new IllegalArgumentException(
-                                        "Mã giảm giá không tồn tại"
-                                )
-                        );
-
-        return convertToDTO(coupon);
+        String normalized = CatalogText.couponCode(code);
+        var canonical = couponRepository.findByCodeKey(normalized);
+        if (canonical.isPresent()) return convertToDTO(canonical.get());
+        // Defensive legacy lookup; migrated records use the indexed canonical lookup above.
+        List<Coupon> matches = couponRepository.findByNormalizedCode(
+                CatalogText.exactTrimmedRegex(normalized), PageRequest.of(0, 2));
+        if (matches.isEmpty()) {
+            throw new ResourceNotFoundException("Mã giảm giá không tồn tại");
+        }
+        if (matches.size() > 1) {
+            throw new ResourceConflictException("Có nhiều mã giảm giá trùng code. Vui lòng liên hệ quản trị viên");
+        }
+        return convertToDTO(matches.getFirst());
     }
 
 
@@ -75,18 +82,18 @@ public class CouponService {
 
         Coupon coupon = couponRepository.findById(id)
                         .orElseThrow(() ->
-                                new IllegalArgumentException(
+                                new ResourceNotFoundException(
                                         "Không tìm thấy mã giảm giá"
                                 )
                         );
 
-        if (request.getStartDate().isAfter(request.getEndDate())) {
-            throw new IllegalArgumentException(
-                    "Ngày bắt đầu phải trước ngày kết thúc"
-            );
-        }
+        String code = CatalogText.couponCode(request.getCode());
+        validateDates(request);
+        ensureUniqueCode(code, coupon.getId());
 
-        coupon.setCode(request.getCode());
+        coupon.setCode(code);
+        coupon.setCodeKey(code);
+        coupon.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
         coupon.setDiscountType(request.getDiscountType());
         coupon.setDiscountValue(request.getDiscountValue());
         coupon.setMinOrderAmount(request.getMinOrderAmount());
@@ -101,9 +108,25 @@ public class CouponService {
 
     public void deleteCoupon(String id) {
         if (!couponRepository.existsById(id)) {
-            throw new IllegalArgumentException("Không tìm thấy mã giảm giá");
+            throw new ResourceNotFoundException("Không tìm thấy mã giảm giá");
         }
         couponRepository.deleteById(id);
+    }
+
+    private void validateDates(CouponRequest request) {
+        if (request.getStartDate() == null || request.getEndDate() == null) {
+            throw new IllegalArgumentException("Ngày bắt đầu và ngày kết thúc không được để trống");
+        }
+        if (request.getStartDate().isAfter(request.getEndDate())) {
+            throw new IllegalArgumentException("Ngày bắt đầu không được sau ngày kết thúc");
+        }
+    }
+
+    private void ensureUniqueCode(String code, String excludedId) {
+        if (couponRepository.existsByCodeKeyAndIdNot(code, excludedId)
+                || couponRepository.existsByNormalizedCodeExcludingId(CatalogText.exactTrimmedRegex(code), excludedId)) {
+            throw new ResourceConflictException("Mã giảm giá đã tồn tại");
+        }
     }
 
     private CouponDTO convertToDTO(Coupon coupon) {
@@ -119,6 +142,8 @@ public class CouponService {
                 .usageLimit(coupon.getUsageLimit())
                 .usedCount(coupon.getUsedCount())
                 .status(coupon.getStatus())
+                .createdAt(coupon.getCreatedAt())
+                .updatedAt(coupon.getUpdatedAt())
                 .build();
     }
 }

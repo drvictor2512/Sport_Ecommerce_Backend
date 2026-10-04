@@ -50,7 +50,7 @@ public class ProductSeedService {
                                     "Sản phẩm " + productName
                                             + " chất lượng cao, phù hợp cho tập luyện và thi đấu."
                             )
-                            .brand(getBrand(subCategory.getName()))
+                            .brand(getBrand(productName))
                             .price(getPrice(i))
                             .stockQuantity(10 + i * 5)
 
@@ -58,8 +58,8 @@ public class ProductSeedService {
                             .imageUrls(getImageUrls(productName))
 
                             .status(ProductStatus.ACTIVE)
-                            .createdAt(LocalDateTime.now())
-                            .updatedAt(LocalDateTime.now())
+                            .createdAt(LocalDateTime.now(java.time.ZoneOffset.UTC))
+                            .updatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC))
                             .build();
 
                     products.add(product);

@@ -7,6 +7,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import java.util.Map;
 @Service
 public class ResendService {
@@ -16,8 +17,20 @@ public class ResendService {
 
     @Autowired
     public ResendService(@Value("${app.resend.api-key}") String apiKey,
-                         @Value("${app.resend.from-email}") String fromEmail) {
-        this(apiKey, fromEmail, new RestTemplate());
+                         @Value("${app.resend.from-email}") String fromEmail,
+                         @Value("${app.external.connect-timeout-ms:3000}") int connectTimeoutMs,
+                         @Value("${app.external.read-timeout-ms:10000}") int readTimeoutMs) {
+        this(apiKey, fromEmail, timedRestTemplate(connectTimeoutMs, readTimeoutMs));
+    }
+
+    static RestTemplate timedRestTemplate(int connectTimeoutMs, int readTimeoutMs) {
+        if (connectTimeoutMs <= 0 || readTimeoutMs <= 0) {
+            throw new IllegalArgumentException("External service timeouts must be positive");
+        }
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(connectTimeoutMs);
+        factory.setReadTimeout(readTimeoutMs);
+        return new RestTemplate(factory);
     }
 
     // Tests can supply a RestTemplate backed by a mock HTTP server.

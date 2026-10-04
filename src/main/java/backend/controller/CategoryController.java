@@ -23,10 +23,10 @@ public class CategoryController {
     @PostMapping
     public ResponseEntity<ApiResponse<CategoryDTO>> createCategory(@Valid @RequestBody CategoryRequest request) {
         CategoryDTO category = categoryService.createCategory(request);
-        return ResponseEntity.ok(
+        return ResponseEntity.status(201).body(
                 ApiResponse.success(
                         category,
-                        "Thêm danh mục thành công"
+                        "Thêm danh mục thành công", 201
                 )
         );
     }
@@ -76,8 +76,8 @@ public class CategoryController {
     public ResponseEntity<ApiResponse<SubCategoryDTO>> createSubCategory(@PathVariable String categoryId, @Valid @RequestBody SubCategoryRequest request
     ) {
         SubCategoryDTO subCategory = categoryService.createSubCategory(categoryId, request);
-        return ResponseEntity.ok(
-                ApiResponse.success(subCategory, "Thêm danh mục con thành công"
+        return ResponseEntity.status(201).body(
+                ApiResponse.success(subCategory, "Thêm danh mục con thành công", 201
                 )
         );
     }

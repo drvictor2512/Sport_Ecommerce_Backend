@@ -1,5 +1,10 @@
 package backend.configure;
 import backend.service.JwtService;
+import backend.service.TokenSessionService;
+import backend.model.User;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -20,9 +25,13 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Autowired
     private final JwtService jwtService;
+    private final TokenSessionService tokenSessionService;
+    private final SecurityErrorHandler errorHandler;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, TokenSessionService tokenSessionService, SecurityErrorHandler errorHandler) {
         this.jwtService = jwtService;
+        this.tokenSessionService = tokenSessionService;
+        this.errorHandler = errorHandler;
     }
     @Override
     protected void doFilterInternal(
@@ -38,16 +47,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String token = authHeader.substring(7);
         try {
             Claims claims = jwtService.parseAccessToken(token);
-            String userId = claims.getSubject();
-            String role = claims.get("role", String.class);
+            User user = tokenSessionService.currentAccount(claims);
+            String userId = user.getId();
+            String role = user.getRole().name();
             UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             userId,
                             null,
                             List.of(new SimpleGrantedAuthority("ROLE_" + role)));
 
             SecurityContextHolder.getContext().setAuthentication(authentication);
-        } catch (JwtException | IllegalArgumentException e) {
+        } catch (JwtException | IllegalArgumentException | BadCredentialsException e) {
             SecurityContextHolder.clearContext();
+        } catch (DataAccessException e) {
+            SecurityContextHolder.clearContext();
+            errorHandler.writeError(response, HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ xác thực tạm thời không khả dụng");
+            return;
         }
         filterChain.doFilter(request, response);
     }

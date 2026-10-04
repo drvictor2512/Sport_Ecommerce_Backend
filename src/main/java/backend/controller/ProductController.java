@@ -23,10 +23,10 @@ public class ProductController {
     public ResponseEntity<ApiResponse<ProductDTO>>
     createProduct(@Validated(ProductRequest.Create.class) @ModelAttribute ProductRequest request) {
         ProductDTO product = productService.createProduct(request);
-        return ResponseEntity.ok(
+        return ResponseEntity.status(201).body(
                 ApiResponse.success(
                         product,
-                        "Thêm sản phẩm thành công"
+                        "Thêm sản phẩm thành công", 201
                 )
         );
     }
@@ -52,8 +52,9 @@ public class ProductController {
         );
     }
     @GetMapping("/category/{categoryId}")
-    public List<ProductDTO> getProductsByCategory(@PathVariable String categoryId) {
-        return productService.getProductsByCategory(categoryId);
+    public ResponseEntity<ApiResponse<List<ProductDTO>>> getProductsByCategory(@PathVariable String categoryId) {
+        return ResponseEntity.ok(ApiResponse.success(productService.getProductsByCategory(categoryId),
+                "Lấy sản phẩm theo danh mục thành công"));
     }
 
     @GetMapping("/subcategory/{subCategoryId}")

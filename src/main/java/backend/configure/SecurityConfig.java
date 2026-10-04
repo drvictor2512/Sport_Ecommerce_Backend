@@ -64,7 +64,7 @@ public class SecurityConfig {
                                 "/v3/api-docs.yaml",
                                 "/v3/api-docs/**"
                         ).permitAll()
-                        .requestMatchers("/api/seed/**").hasRole("ADMIN")
+                        .requestMatchers("/api/seed/**", "/api/admin/**").hasRole("ADMIN")
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/products",
@@ -109,7 +109,7 @@ public class SecurityConfig {
                 .toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
-        configuration.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER));
+        configuration.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER, HttpHeaders.ALLOW));
         // Authentication uses a Bearer header, not cross-origin session cookies.
         configuration.setAllowCredentials(false);
         configuration.setMaxAge(3600L);

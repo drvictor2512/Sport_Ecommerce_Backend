@@ -4,8 +4,10 @@ import backend.dto.user.RegisterRequest;
 import backend.dto.user.UpdateProfileRequest;
 import backend.dto.user.UserDTO;
 import backend.model.User;
+import backend.model.UserStatus;
 import backend.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -20,7 +22,7 @@ public class UserService {
     @Autowired
     private PasswordEncoder passwordEncoder;
     @Autowired
-    private CloudinaryService cloudinaryService;
+    private MediaService mediaService;
 
     public void register(RegisterRequest request) {
         otpService.register(request);
@@ -39,33 +41,54 @@ public class UserService {
                                 "Không tìm thấy người dùng"
                         )
                 );
+        if (user.isLocked() || user.getStatus() != UserStatus.ACTIVE) throw invalidAccount();
+        String previousAvatarPublicId = user.getAvatarPublicId();
 
         user.setFullName(request.getFullName());
         user.setPhone(request.getPhone());
         user.setAddress(request.getAddress());
 
         boolean updateAvatar = request.getAvatar() != null && !request.getAvatar().isEmpty();
+        String newPublicId = null;
         if (updateAvatar) {
-            String avatarUrl = cloudinaryService.uploadImage(request.getAvatar());
-            user.setAvatar(avatarUrl);
+            var uploaded = mediaService.uploadImages(java.util.List.of(request.getAvatar())).getFirst();
+            user.setAvatar(uploaded.url());
+            user.setAvatarPublicId(uploaded.publicId());
+            newPublicId = uploaded.publicId();
         }
 
-        user.setUpdatedAt(LocalDateTime.now());
+        user.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
 
-        User savedUser = userRepository.updateProfileFields(user, updateAvatar);
+        User savedUser;
+        try { savedUser = userRepository.updateProfileFields(user, updateAvatar, previousAvatarPublicId); }
+        catch (RuntimeException e) {
+            if (newPublicId != null) mediaService.queue(java.util.List.of(newPublicId), "PROFILE_SAVE_FAILED");
+            throw e;
+        }
         if (savedUser == null) {
-            throw new IllegalArgumentException("Không tìm thấy người dùng");
+            if (newPublicId != null) mediaService.queue(java.util.List.of(newPublicId), "PROFILE_SAVE_FAILED");
+            throw new backend.exception.ResourceConflictException("Tài khoản hoặc ảnh đã thay đổi. Vui lòng tải lại");
         }
+        if (newPublicId != null && previousAvatarPublicId != null)
+            mediaService.queue(java.util.List.of(previousAvatarPublicId), "AVATAR_REPLACED");
 
         return convertToDTO(savedUser);
     }
 
-    public void changePassword(String userId, String oldPassword, String newPassword) {
-
+    public UserDTO getUserById(String userId) {
+        // This lookup serves the authenticated account, not an arbitrary admin user lookup.
+        if (userId == null || userId.isBlank()) {
+            throw invalidAccount();
+        }
+        User user = userRepository.findById(userId).orElseThrow(this::invalidAccount);
+        if (user.isLocked() || user.getStatus() != UserStatus.ACTIVE) {
+            throw invalidAccount();
+        }
+        return convertToDTO(user);
     }
 
-    public UserDTO getUserById(String userId) {
-        return null;
+    private BadCredentialsException invalidAccount() {
+        return new BadCredentialsException("Tài khoản không còn hợp lệ. Vui lòng đăng nhập lại");
     }
 
     public void changePassword(String userId, String oldPassword, String newPassword, String confirmPassword) {
@@ -93,7 +116,7 @@ public class UserService {
             );
         }
 
-        if (!userRepository.changePasswordIfUnchanged(user, passwordEncoder.encode(newPassword), LocalDateTime.now())) {
+        if (!userRepository.changePasswordIfUnchanged(user, passwordEncoder.encode(newPassword), LocalDateTime.now(java.time.ZoneOffset.UTC))) {
             throw new IllegalArgumentException("Tài khoản hoặc mật khẩu đã thay đổi. Vui lòng thử lại");
         }
     }
@@ -105,18 +128,6 @@ public class UserService {
     }
 
     private UserDTO convertToDTO(User user) {
-        return UserDTO.builder()
-                .id(user.getId())
-                .email(user.getEmail())
-                .fullName(user.getFullName())
-                .phone(user.getPhone())
-                .address(user.getAddress())
-                .avatar(user.getAvatar())
-                .role(user.getRole())
-                .status(user.getStatus())
-                .createdAt(user.getCreatedAt())
-                .updatedAt(user.getUpdatedAt())
-                .lastLogin(user.getLastLogin())
-                .build();
+        return backend.mapper.UserMapper.toDTO(user);
     }
 }

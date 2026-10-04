@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import backend.service.UserService;
+import org.springframework.security.core.Authentication;
+import backend.service.OtpRequestService;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -18,14 +20,16 @@ public class AuthController {
     private  UserService userService;
     @Autowired
     private  AuthService authService;
+    @Autowired
+    private OtpRequestService otpRequestService;
 
 
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<Void>> register(@Valid @RequestBody RegisterRequest request) {
-        userService.register(request);
+        otpRequestService.register(request);
 
-        return ResponseEntity.ok(
-                ApiResponse.success(null, "Đăng ký thành công. Vui lòng kiểm tra email để nhập OTP")
+        return ResponseEntity.accepted().body(
+                ApiResponse.success(null, "Nếu yêu cầu đăng ký hợp lệ, bạn sẽ nhận được email xác thực", 202)
         );
     }
     @PostMapping("/verify-register")
@@ -44,8 +48,8 @@ public class AuthController {
 
     @PostMapping("/resend-register")
     public ResponseEntity<ApiResponse<Void>> resendRegister(@Valid @RequestBody ResendRegisterRequest request) {
-        userService.resendRegister(request.getEmail());
-        return ResponseEntity.ok(ApiResponse.success(null, "Mã OTP xác thực mới đã được gửi đến email"));
+        otpRequestService.resend(request.getEmail());
+        return ResponseEntity.accepted().body(ApiResponse.success(null, "Nếu tài khoản đủ điều kiện, bạn sẽ nhận được email xác thực", 202));
     }
 
     @PostMapping("/login")
@@ -66,15 +70,21 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.success(response, "Làm mới access token thành công"));
     }
 
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(Authentication authentication) {
+        authService.logout(authentication.getName());
+        return ResponseEntity.ok(ApiResponse.success(null, "Đã đăng xuất khỏi tất cả thiết bị"));
+    }
+
     @PostMapping("/forgot-password")
     public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
 
-        userService.forgotPassword(request.getEmail());
+        otpRequestService.forgot(request.getEmail());
 
-        return ResponseEntity.ok(
+        return ResponseEntity.accepted().body(
                 ApiResponse.success(
                         null,
-                        "Mã OTP đã được gửi đến email"
+                        "Nếu tài khoản đủ điều kiện, bạn sẽ nhận được email đặt lại mật khẩu", 202
                 )
         );
     }

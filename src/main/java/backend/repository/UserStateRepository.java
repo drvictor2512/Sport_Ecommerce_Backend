@@ -17,7 +17,10 @@ public interface UserStateRepository {
 
     User updateLoginMetadata(User expected, LocalDateTime now);
 
-    User updateProfileFields(User profile, boolean updateAvatar);
+    User updateProfileFields(User profile, boolean updateAvatar, String expectedAvatarPublicId);
 
     boolean changePasswordIfUnchanged(User expected, String newPasswordHash, LocalDateTime now);
+
+    boolean revokeTokens(String userId, LocalDateTime now);
+    User updateAccessIfUnchanged(User expected, backend.model.UserEnum role, boolean locked, LocalDateTime now);
 }

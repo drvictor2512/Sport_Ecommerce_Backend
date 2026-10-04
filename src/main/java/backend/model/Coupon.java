@@ -20,6 +20,13 @@ public class Coupon {
     private String id;
 
     private String code;
+    private String codeKey;
+    @org.springframework.data.annotation.Version
+    private Long version;
+    @org.springframework.data.annotation.CreatedDate
+    private LocalDateTime createdAt;
+    @org.springframework.data.annotation.LastModifiedDate
+    private LocalDateTime updatedAt;
 
     private String discountType;
     private BigDecimal discountValue;

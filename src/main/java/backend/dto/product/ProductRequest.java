@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import jakarta.validation.groups.Default;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -43,6 +44,7 @@ public class ProductRequest {
     private Integer stockQuantity;
 
     @NotEmpty(groups = Create.class, message = "Sản phẩm mới phải có ít nhất một ảnh")
+    @Size(max = 6, message = "Chỉ cho phép tối đa 6 ảnh")
     private List<@NotNull(message = "Ảnh không được null") @NonEmptyFile MultipartFile> images;
 
     @NotNull(message = "Trạng thái sản phẩm không được để trống")

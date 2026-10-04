@@ -18,6 +18,8 @@ public class User {
     private String id;
 
     private String email;
+    private String emailKey;
+    @lombok.ToString.Exclude
     private String password;
     private String fullName;
     private String phone;
@@ -27,11 +29,16 @@ public class User {
     private UserEnum role;
     private UserStatus status;
 
+    @org.springframework.data.annotation.CreatedDate
     private LocalDateTime createdAt;
+    @org.springframework.data.annotation.LastModifiedDate
     private LocalDateTime updatedAt;
     private LocalDateTime lastLogin;
+    private long tokenVersion;
+    private String avatarPublicId;
 
     // OTP
+    @lombok.ToString.Exclude
     private String otp;
     private LocalDateTime otpExpiredAt;
     private OtpPurpose otpPurpose;

@@ -35,5 +35,8 @@ build/
 
 PROJECT_REVIEW.md
 BACKEND_ROADMAP.md
+README.md
 
 src/test/java/
+
+scripts/

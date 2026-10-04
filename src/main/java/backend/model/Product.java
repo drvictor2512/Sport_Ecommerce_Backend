@@ -31,8 +31,13 @@ public class Product {
     private int stockQuantity;
 
     private List<String> imageUrls;
+    private List<String> imagePublicIds;
+    @org.springframework.data.annotation.Version
+    private Long version;
     private ProductStatus status;
 
+    @org.springframework.data.annotation.CreatedDate
     private LocalDateTime createdAt;
+    @org.springframework.data.annotation.LastModifiedDate
     private LocalDateTime updatedAt;
 }

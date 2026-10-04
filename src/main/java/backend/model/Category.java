@@ -21,12 +21,17 @@ public class Category {
     private String id;
 
     private String name;
+    private String nameKey;
+    @org.springframework.data.annotation.Version
+    private Long version;
 
     private String description;
 
     private List<SubCategory> subCategories;
 
+    @org.springframework.data.annotation.CreatedDate
     private LocalDateTime createdAt;
 
+    @org.springframework.data.annotation.LastModifiedDate
     private LocalDateTime updatedAt;
 }
