@@ -30,7 +30,7 @@ public class SwaggerConfig {
                         .version("1.0")
                         .description(
                                 """
-                                        Backend cửa hàng thể thao — auth, tài khoản, catalog và coupon.
+                                        Backend cửa hàng thể thao — auth, tài khoản, catalog, coupon và giỏ hàng.
 
                                         **Dùng thử:** gọi POST /api/auth/login, lấy data.token và dán token
                                         (không thêm tiền tố Bearer) vào Authorize. API quản trị yêu cầu role ADMIN;
@@ -42,9 +42,8 @@ public class SwaggerConfig {
                                         Ngày giờ LocalDateTime là UTC dạng ISO-8601 không có hậu tố múi giờ.
                                         Upload dùng multipart/form-data: mỗi ảnh là một part images; tối đa 2MB/file,
                                         6MB/request, JPEG/PNG.
-
-
-
+                                        Giỏ hàng lấy owner từ JWT, không giữ tồn kho; giá đọc lại từ catalog.
+                                        Coupon preview chỉ tham khảo, không tiêu thụ lượt dùng. Checkout/thanh toán chưa có.
                                         """))
                 .components(new Components()
                         .addSecuritySchemes(

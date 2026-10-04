@@ -30,6 +30,7 @@ public final class DataSchema {
     public Audit audit() { return plan().audit(); }
 
     public Audit apply() {
+        requireAcknowledgedWrites();
         Plan plan = plan();
         if (!plan.audit().safe()) throw new IllegalStateException("Schema audit has collisions/invalid records; no data changed");
         for (Change change : plan.changes()) {
@@ -51,6 +52,7 @@ public final class DataSchema {
     }
 
     public void requireReady() {
+        requireAcknowledgedWrites();
         for (var entry : KEYS.entrySet()) {
             boolean valid = false;
             for (Document index : database.getCollection(entry.getKey()).listIndexes()) {
@@ -73,6 +75,12 @@ public final class DataSchema {
         Audit audit = audit();
         if (!audit.safe() || audit.updatesRequired() != 0) {
             throw new IllegalStateException("Canonical keys, versions, product prices or coupon rules are not ready. Run SchemaTool audit before starting the API");
+        }
+    }
+
+    private void requireAcknowledgedWrites() {
+        if (!database.getWriteConcern().isAcknowledged()) {
+            throw new IllegalStateException("Acknowledged MongoDB writes are required for optimistic locking; w=0 is unsupported");
         }
     }
 
