@@ -5,6 +5,7 @@ import backend.dto.product.ProductRequest;
 import backend.exception.ResourceNotFoundException;
 import backend.model.Category;
 import backend.model.Product;
+import backend.model.ProductStatus;
 import backend.model.SubCategory;
 import backend.repository.CategoryRepository;
 import backend.repository.ProductRepository;
@@ -17,6 +18,8 @@ import java.util.List;
 
 @Service
 public class ProductService {
+    // Stock does not control visibility: sold-out products remain in the public catalog.
+    private static final List<ProductStatus> PUBLIC_STATUSES = List.of(ProductStatus.ACTIVE, ProductStatus.OUT_OF_STOCK);
 
     @Autowired
     private ProductRepository productRepository;
@@ -59,8 +62,9 @@ public class ProductService {
     }
 
 
+    /** Public catalog: the same visibility applies to anonymous, USER and ADMIN callers. */
     public List<ProductDTO> getAllProducts() {
-        return productRepository.findAll()
+        return productRepository.findByStatusInAndDeletedAtIsNull(PUBLIC_STATUSES)
                 .stream()
                 .map(this::convertToDTO)
                 .toList();
@@ -68,7 +72,7 @@ public class ProductService {
 
 
     public ProductDTO getProductById(String id) {
-        Product product = productRepository.findById(id)
+        Product product = productRepository.findByIdAndStatusInAndDeletedAtIsNull(id, PUBLIC_STATUSES)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm"));
 
         return convertToDTO(product);
@@ -78,10 +82,21 @@ public class ProductService {
 
     public List<ProductDTO> searchProducts(String name) {
         return productRepository
-                .findByNameContainingIgnoreCase(name)
+                .findByNameContainingIgnoreCaseAndStatusInAndDeletedAtIsNull(name, PUBLIC_STATUSES)
                 .stream()
                 .map(this::convertToDTO)
                 .toList();
+    }
+
+    /** Called only by the ADMIN-protected controller; no public visibility filter. */
+    public List<ProductDTO> getAdminProducts() {
+        return productRepository.findAll().stream().map(this::convertToDTO).toList();
+    }
+
+    public ProductDTO getAdminProductById(String id) {
+        return productRepository.findById(id)
+                .map(this::convertToDTO)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm"));
     }
 
     public ProductDTO updateProduct(String id, ProductRequest request) {
@@ -136,7 +151,7 @@ public class ProductService {
         }
 
         return productRepository
-                .findBySubCategoryId(subCategoryId)
+                .findBySubCategoryIdAndStatusInAndDeletedAtIsNull(subCategoryId, PUBLIC_STATUSES)
                 .stream()
                 .map(this::convertToDTO)
                 .toList();
@@ -151,7 +166,7 @@ public class ProductService {
         }
         List<Product> products = new ArrayList<>();
         for (SubCategory subCategory : category.getSubCategories()) {
-            List<Product> subCategoryProducts = productRepository.findBySubCategoryId(subCategory.getId());
+            List<Product> subCategoryProducts = productRepository.findBySubCategoryIdAndStatusInAndDeletedAtIsNull(subCategory.getId(), PUBLIC_STATUSES);
             products.addAll(subCategoryProducts);
         }
         return products.stream()
@@ -175,6 +190,7 @@ public class ProductService {
                 .stockQuantity(product.getStockQuantity())
                 .imageUrls(product.getImageUrls())
                 .status(product.getStatus())
+                .deletedAt(product.getDeletedAt())
                 .createdAt(product.getCreatedAt())
                 .updatedAt(product.getUpdatedAt())
                 .build();

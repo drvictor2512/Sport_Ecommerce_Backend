@@ -36,6 +36,9 @@ public class Product {
     private Long version;
     private ProductStatus status;
 
+    // Null (or absent in legacy documents) means not deleted. Lifecycle writes are implemented in B3.
+    private LocalDateTime deletedAt;
+
     @org.springframework.data.annotation.CreatedDate
     private LocalDateTime createdAt;
     @org.springframework.data.annotation.LastModifiedDate
