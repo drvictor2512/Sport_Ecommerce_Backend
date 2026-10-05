@@ -30,7 +30,7 @@ public class SwaggerConfig {
                         .version("1.0")
                         .description(
                                 """
-                                        Backend cửa hàng thể thao — auth, tài khoản, catalog, coupon và giỏ hàng.
+                                        Backend cửa hàng thể thao — auth, tài khoản, catalog, coupon, giỏ, đơn COD và review đã mua.
 
                                         **Dùng thử:** gọi POST /api/auth/login, lấy data.token và dán token
                                         (không thêm tiền tố Bearer) vào Authorize. API quản trị yêu cầu role ADMIN;
@@ -46,6 +46,9 @@ public class SwaggerConfig {
                                         Coupon preview chỉ tham khảo, không tiêu thụ lượt dùng.
                                         Checkout COD dùng VND nguyên đồng, cartVersion và Idempotency-Key, có transaction.
                                         Đơn lưu snapshot; chưa có thanh toán online hoặc trả hàng sau giao.
+                                        Review cần đơn COMPLETED/PAID của chính người mua, một review/đơn/sản phẩm.
+                                        Review ẩn/xóa không tính điểm; dữ liệu public không lộ userId/orderId.
+                                        Order/Review Instant là UTC ISO-8601 có Z; version dùng để tránh ghi đè khi sửa review.
                                         """))
                 .components(new Components()
                         .addSecuritySchemes(

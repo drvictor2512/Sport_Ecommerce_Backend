@@ -52,6 +52,15 @@ public final class DataSchema {
                 new IndexOptions().name("ix_orders_owner_created_v1"));
         database.getCollection("orders").createIndex(new Document("status", 1).append("createdAt", -1).append("_id", 1),
                 new IndexOptions().name("ix_orders_status_created_v1"));
+        // Verified reviews use deterministic _id(orderId, productId), including hidden/deleted tombstones.
+        // These are listing indexes only; never reinterpret/backfill legacy reviews.
+        database.getCollection("reviews").createIndex(new Document("schemaVersion", 1).append("productId", 1)
+                        .append("status", 1).append("deletedAt", 1).append("createdAt", -1).append("_id", 1),
+                new IndexOptions().name("ix_reviews_public_created_v1"));
+        database.getCollection("reviews").createIndex(new Document("schemaVersion", 1).append("userId", 1)
+                        .append("createdAt", -1).append("_id", 1), new IndexOptions().name("ix_reviews_owner_created_v1"));
+        database.getCollection("reviews").createIndex(new Document("schemaVersion", 1).append("createdAt", -1).append("_id", 1),
+                new IndexOptions().name("ix_reviews_admin_created_v1"));
         requireReady();
         return plan.audit();
     }
