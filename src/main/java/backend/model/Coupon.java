@@ -44,6 +44,8 @@ public class Coupon {
 
     private int usageLimit;
     private int usedCount;
+    // Sticky marker: cancellation frees quota but must not make historical coupons hard-deletable again.
+    private boolean hasBeenUsed;
 
     private CouponStatus status;
 }

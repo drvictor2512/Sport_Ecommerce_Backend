@@ -43,7 +43,9 @@ public class SwaggerConfig {
                                         Upload dùng multipart/form-data: mỗi ảnh là một part images; tối đa 2MB/file,
                                         6MB/request, JPEG/PNG.
                                         Giỏ hàng lấy owner từ JWT, không giữ tồn kho; giá đọc lại từ catalog.
-                                        Coupon preview chỉ tham khảo, không tiêu thụ lượt dùng. Checkout/thanh toán chưa có.
+                                        Coupon preview chỉ tham khảo, không tiêu thụ lượt dùng.
+                                        Checkout COD dùng VND nguyên đồng, cartVersion và Idempotency-Key, có transaction.
+                                        Đơn lưu snapshot; chưa có thanh toán online hoặc trả hàng sau giao.
                                         """))
                 .components(new Components()
                         .addSecuritySchemes(
@@ -109,7 +111,9 @@ public class SwaggerConfig {
             var responses = operation.getResponses();
             // Controllers document a default 200; explicit 201/202 must not advertise an
             // extra success status.
-            if (responses.keySet().stream().anyMatch(code -> code.matches("2\\d{2}") && !code.equals("200"))) {
+            boolean explicit200 = java.util.Arrays.stream(handler.getMethod().getAnnotationsByType(
+                    io.swagger.v3.oas.annotations.responses.ApiResponse.class)).anyMatch(a -> a.responseCode().equals("200"));
+            if (!explicit200 && responses.keySet().stream().anyMatch(code -> code.matches("2\\d{2}") && !code.equals("200"))) {
                 responses.remove("200");
             }
             responses.putIfAbsent("500", new ApiResponse().description("Lỗi hệ thống ngoài dự kiến"));

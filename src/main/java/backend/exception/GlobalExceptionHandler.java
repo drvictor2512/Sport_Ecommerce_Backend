@@ -145,10 +145,20 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class, MissingServletRequestPartException.class,
+            org.springframework.web.bind.MissingRequestHeaderException.class,
             MultipartException.class})
     public ResponseEntity<?> handleMalformedRequest(Exception e) {
         return ResponseEntity.badRequest()
                 .body(ApiResponse.error("Dữ liệu đầu vào thiếu hoặc sai định dạng", HttpStatus.BAD_REQUEST.value()));
+    }
+
+    @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
+    public ResponseEntity<?> handleConstraintViolation(jakarta.validation.ConstraintViolationException e) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        e.getConstraintViolations().forEach(v -> errors.put(v.getPropertyPath().toString(), v.getMessage()));
+        ApiResponse<Void> body = ApiResponse.error("Dữ liệu đầu vào không hợp lệ", 400);
+        body.setErrors(errors);
+        return ResponseEntity.badRequest().body(body);
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)

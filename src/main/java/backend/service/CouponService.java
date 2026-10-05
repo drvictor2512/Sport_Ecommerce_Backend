@@ -98,7 +98,7 @@ public class CouponService {
 
     public void deleteCoupon(String id) {
         Coupon coupon = findById(id);
-        if (coupon.getUsedCount() > 0) {
+        if (coupon.getUsedCount() > 0 || coupon.isHasBeenUsed()) {
             throw new ResourceConflictException(
                     "Mã giảm giá đã phát sinh lượt dùng; hãy chuyển trạng thái sang INACTIVE để giữ lịch sử");
         }
@@ -145,6 +145,18 @@ public class CouponService {
         if (orderAmount.compareTo(minimum) < 0) {
             throw new CouponNotApplicableException("Đơn hàng chưa đạt giá trị tối thiểu của mã giảm giá");
         }
+    }
+
+    // Called with the coupon loaded in the checkout session, never with a client-supplied total.
+    BigDecimal checkoutDiscount(Coupon coupon, BigDecimal itemsTotal, LocalDateTime now) {
+        ensureApplicable(coupon, itemsTotal, now);
+        BigDecimal raw = coupon.getDiscountType() == CouponDiscountType.PERCENT
+                ? itemsTotal.multiply(coupon.getDiscountValue()).divide(ONE_HUNDRED) : coupon.getDiscountValue();
+        BigDecimal ceiling = itemsTotal;
+        if (coupon.getMaxDiscountAmount() != null) ceiling = ceiling.min(coupon.getMaxDiscountAmount());
+        BigDecimal discount = raw.min(ceiling).setScale(0, RoundingMode.DOWN);
+        if (discount.signum() <= 0) throw new CouponNotApplicableException("Mã không tạo được mức giảm nguyên đồng");
+        return discount;
     }
 
     private void validateStoredPolicy(Coupon coupon) {
@@ -247,6 +259,7 @@ public class CouponService {
                 .endDate(coupon.getEndDate())
                 .usageLimit(coupon.getUsageLimit())
                 .usedCount(coupon.getUsedCount())
+                .hasBeenUsed(coupon.isHasBeenUsed() || coupon.getUsedCount() > 0)
                 .status(coupon.getStatus())
                 .createdAt(coupon.getCreatedAt())
                 .updatedAt(coupon.getUpdatedAt())

@@ -47,6 +47,11 @@ public final class DataSchema {
                 new IndexOptions().expireAfter(0L, TimeUnit.SECONDS).name("ttl_auth_sessions_v1"));
         database.getCollection("auth_rate_limits").createIndex(new Document("expiresAt", 1),
                 new IndexOptions().expireAfter(0L, TimeUnit.SECONDS).name("ttl_auth_rate_limits_v1"));
+        // New COD orders use the built-in unique _id for idempotency. These are listing indexes, not backfills.
+        database.getCollection("orders").createIndex(new Document("userId", 1).append("createdAt", -1).append("_id", 1),
+                new IndexOptions().name("ix_orders_owner_created_v1"));
+        database.getCollection("orders").createIndex(new Document("status", 1).append("createdAt", -1).append("_id", 1),
+                new IndexOptions().name("ix_orders_status_created_v1"));
         requireReady();
         return plan.audit();
     }

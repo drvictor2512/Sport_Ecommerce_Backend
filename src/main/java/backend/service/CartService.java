@@ -148,7 +148,7 @@ public class CartService {
     }
 
     private CartDTO toDTO(Cart cart) {
-        if (cart.getItems().isEmpty()) return new CartDTO(List.of(), 0, 0, BigDecimal.ZERO, false);
+        if (cart.getItems().isEmpty()) return new CartDTO(List.of(), 0, 0, BigDecimal.ZERO, false, cart.getVersion());
         List<String> ids = cart.getItems().stream().map(CartItem::productId).toList();
         Map<String, Product> catalog = products.findAllById(ids).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity()));
@@ -156,7 +156,7 @@ public class CartService {
         boolean pricesComplete = items.stream().allMatch(item -> item.subtotal() != null);
         BigDecimal total = pricesComplete ? items.stream().map(CartItemDTO::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add) : null;
         boolean ready = items.stream().allMatch(item -> item.availability() == CartItemAvailability.AVAILABLE);
-        return new CartDTO(items, items.size(), items.stream().mapToInt(CartItemDTO::quantity).sum(), total, ready);
+        return new CartDTO(items, items.size(), items.stream().mapToInt(CartItemDTO::quantity).sum(), total, ready, cart.getVersion());
     }
 
     private CartItemDTO itemDTO(CartItem item, Product product) {

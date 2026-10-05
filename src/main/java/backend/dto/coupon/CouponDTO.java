@@ -24,8 +24,10 @@ public class CouponDTO {
     private LocalDateTime startDate;
     private LocalDateTime endDate;
     private int usageLimit;
-    @Schema(description = "Lượt đã dùng do server quản lý; preview không tăng bộ đếm", accessMode = Schema.AccessMode.READ_ONLY)
+    @Schema(description = "Lượt trên đơn chưa hủy; checkout tăng, hủy hợp lệ giảm một lần, preview không thay đổi", accessMode = Schema.AccessMode.READ_ONLY)
     private int usedCount;
+    @Schema(description = "Đã từng checkout thành công; giữ true sau hủy để không xóa cứng coupon có lịch sử", accessMode = Schema.AccessMode.READ_ONLY)
+    private boolean hasBeenUsed;
     private CouponStatus status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

@@ -103,7 +103,7 @@ public class SecurityConfig {
                 .distinct()
                 .toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Idempotency-Key"));
         configuration.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER, HttpHeaders.ALLOW));
         // Authentication uses a Bearer header, not cross-origin session cookies.
         configuration.setAllowCredentials(false);
