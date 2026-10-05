@@ -39,4 +39,7 @@ public class Review {
     private Instant lastHiddenAt;
     private String lastHiddenBy;
     private String hideReason;
+    private Instant lastUnhiddenAt;
+    private String lastUnhiddenBy;
+    private String unhideReason;
 }

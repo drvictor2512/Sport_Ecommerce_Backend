@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/admin/reviews")
-@Tag(name = "Admin Reviews", description = "ADMIN kiểm duyệt; không chỉnh rating/comment hoặc viết thay người mua")
+@Tag(name = "Admin Reviews", description = "ADMIN kiểm duyệt hide/unhide có audit nguyên tử; không chỉnh rating/comment, không viết thay người mua hoặc khôi phục review khách đã xóa")
 @SecurityRequirement(name = "bearerAuth")
 @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Thành công")
 public class AdminReviewController {
@@ -28,10 +28,18 @@ public class AdminReviewController {
     }
 
     @PostMapping("/{id}/hide")
-    @Operation(summary = "Ẩn review vi phạm", description = "Bắt buộc version và lý do; actor/thời điểm do server lấy. Không sửa rating/comment, không đổi quyền mua hàng. Hide lặp giữ audit lần đầu; review đã xóa không được hide. E1 chưa có unhide/purge hoặc audit log append-only.")
+    @Operation(summary = "Ẩn review vi phạm", description = "Bắt buộc version và lý do (không nhập PII/secret); actor/thời điểm do server lấy. Không sửa rating/comment. Thay đổi và audit cùng transaction. Hide lặp không ghi thêm audit; review đã xóa không được hide.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Review mới không tồn tại")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Version stale hoặc review đã xóa")
     public ApiResponse<ReviewDTO> hide(@PathVariable String id, @Valid @RequestBody HideReviewRequest request, Authentication auth) {
         return ApiResponse.success(reviews.hide(auth.getName(), id, request), "Đã ẩn đánh giá");
+    }
+
+    @PostMapping("/{id}/unhide")
+    @Operation(summary = "Hiện lại review bị ẩn", description = "ADMIN, version và lý do bắt buộc. Chỉ HIDDEN chưa xóa chuyển VISIBLE; giữ lịch sử ẩn cũ và không đổi rating/comment hay quyền mua hàng. Review đã VISIBLE là no-op, không thêm audit. Không restore review khách đã xóa; catalog ẩn vẫn không công khai review. Cần MongoDB transaction như hide.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Review mới không tồn tại")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Version stale hoặc review đã xóa")
+    public ApiResponse<ReviewDTO> unhide(@PathVariable String id, @Valid @RequestBody UnhideReviewRequest request, Authentication auth) {
+        return ApiResponse.success(reviews.unhide(auth.getName(), id, request), "Đã hiện lại đánh giá");
     }
 }

@@ -33,11 +33,13 @@ public class OrderService {
     private final Clock clock;
     private final Validator validator;
     private final BigDecimal shippingFee;
+    private final AdminAuditService audit;
 
     public OrderService(MongoTemplate template, OrderTransactions transactions, CouponService coupons, Clock clock,
-                        Validator validator, @Value("${app.checkout.shipping-fee-vnd:30000}") BigDecimal shippingFee) {
+                        Validator validator, @Value("${app.checkout.shipping-fee-vnd:30000}") BigDecimal shippingFee, AdminAuditService audit) {
         this.template = template; this.transactions = transactions; this.coupons = coupons;
         this.clock = clock; this.validator = validator;
+        this.audit = audit;
         if (shippingFee == null || shippingFee.signum() < 0 || shippingFee.stripTrailingZeros().scale() > 0
                 || shippingFee.compareTo(new BigDecimal("999999999999999")) > 0)
             throw new IllegalArgumentException("Phí ship phải là VND nguyên không âm, tối đa 15 chữ số");
@@ -195,7 +197,10 @@ public class OrderService {
                             .set("paymentStatus", target == OrderStatus.COMPLETED ? PaymentStatus.PAID
                                     : target == OrderStatus.CANCELLED ? PaymentStatus.CANCELLED : PaymentStatus.UNPAID), Order.class).getMatchedCount());
             if (target == OrderStatus.CANCELLED) restore(ops, order, now);
-            return OrderDTO.from(Objects.requireNonNull(find(ops, id)));
+            Order saved = Objects.requireNonNull(find(ops, id));
+            if (admin) audit.append(ops, actor, AdminAuditAction.ORDER_STATUS_CHANGED, id,
+                    AdminAuditService.snapshot(order), AdminAuditService.snapshot(saved), null);
+            return OrderDTO.from(saved);
         });
     }
 

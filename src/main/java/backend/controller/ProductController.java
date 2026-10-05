@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/products")
 @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Thành công")
-@Tag(name = "Products", description = "Catalog công khai; các thao tác ghi yêu cầu ADMIN")
+@Tag(name = "Products", description = "Catalog công khai; ghi cần ADMIN. Create/update/delete và audit cùng transaction, cần MongoDB replica set/sharded cluster. Upload bên ngoài transaction.")
 public class ProductController {
     @Autowired
     private ProductService productService;
@@ -34,8 +34,8 @@ public class ProductController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "413", description = "Vượt dung lượng upload")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502", description = "Dịch vụ ảnh không khả dụng")
     public ResponseEntity<ApiResponse<ProductDTO>>
-    createProduct(@Validated(ProductRequest.Create.class) @ModelAttribute ProductRequest request) {
-        ProductDTO product = productService.createProduct(request);
+    createProduct(@Validated(ProductRequest.Create.class) @ModelAttribute ProductRequest request, Authentication authentication) {
+        ProductDTO product = productService.createProduct(request, authentication.getName());
         return ResponseEntity.status(201).body(
                 ApiResponse.success(
                         product,
@@ -114,9 +114,9 @@ public class ProductController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Sản phẩm đã xóa mềm hoặc có cập nhật đồng thời")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "413", description = "Vượt dung lượng upload")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502", description = "Dịch vụ ảnh không khả dụng")
-    public ResponseEntity<ApiResponse<ProductDTO>> updateProduct(@PathVariable String id, @Valid @ModelAttribute ProductRequest request
+    public ResponseEntity<ApiResponse<ProductDTO>> updateProduct(@PathVariable String id, @Valid @ModelAttribute ProductRequest request, Authentication authentication
     ) {
-        ProductDTO product = productService.updateProduct(id, request);
+        ProductDTO product = productService.updateProduct(id, request, authentication.getName());
         return ResponseEntity.ok(
                 ApiResponse.success(
                         product,

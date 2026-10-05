@@ -18,7 +18,6 @@ import backend.repository.ProductSearchFilter;
 import org.springframework.data.domain.Page;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.security.authentication.BadCredentialsException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -39,8 +38,10 @@ public class ProductService {
 
     @Autowired
     private CatalogReferenceWrites referenceWrites;
+    @Autowired private AuditedAdminWrites adminWrites;
 
-    public ProductDTO createProduct(ProductRequest request) {
+    public ProductDTO createProduct(ProductRequest request, String actor) {
+        requireActor(actor);
 
         String subCategoryId = trimToNull(request.getSubCategoryId());
         if (!subCategoryExists(subCategoryId)) {
@@ -65,7 +66,7 @@ public class ProductService {
                 .build();
 
         try {
-            return convertToDTO(referenceWrites.saveProduct(product, false));
+            return convertToDTO(referenceWrites.saveProduct(product, false, actor));
         } catch (RuntimeException e) {
             if (definitelyFailed(e)) mediaService.queue(publicIds, "PRODUCT_SAVE_FAILED");
             throw e;
@@ -105,7 +106,8 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm"));
     }
 
-    public ProductDTO updateProduct(String id, ProductRequest request) {
+    public ProductDTO updateProduct(String id, ProductRequest request, String actor) {
+        requireActor(actor);
         Product product = productRepository.findById(id)
                         .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm"));
 
@@ -135,7 +137,7 @@ public class ProductService {
         }
         product.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
         Product savedProduct;
-        try { savedProduct = referenceWrites.saveProduct(product, false); }
+        try { savedProduct = referenceWrites.saveProduct(product, false, actor); }
         catch (RuntimeException e) {
             if (!newPublicIds.isEmpty() && definitelyFailed(e)) mediaService.queue(newPublicIds, "PRODUCT_SAVE_FAILED");
             throw e;
@@ -155,9 +157,9 @@ public class ProductService {
         product.setLastDeletedAt(now);
         product.setLastDeletedBy(actorId);
         product.setUpdatedAt(now);
-        // @Version protects this read-modify-save against concurrent update/delete/restore.
+        // @Version and a transaction protect the write and append-only audit together.
         // Do not delete the document or queue its images: restore must retain them.
-        productRepository.save(product);
+        adminWrites.deleteProduct(product, actorId);
     }
 
     public ProductDTO restoreProduct(String id, String actorId) {
@@ -178,7 +180,7 @@ public class ProductService {
         product.setLastRestoredAt(now);
         product.setLastRestoredBy(actorId);
         product.setUpdatedAt(now);
-        return convertToAdminDTO(referenceWrites.saveProduct(product, true));
+        return convertToAdminDTO(referenceWrites.saveProduct(product, true, actorId));
     }
 
     private boolean definitelyFailed(RuntimeException e) {
@@ -189,9 +191,7 @@ public class ProductService {
     }
 
     private void requireActor(String actorId) {
-        if (actorId == null || actorId.isBlank()) {
-            throw new BadCredentialsException("Không xác định được người thao tác");
-        }
+        AdminAuditService.requireActor(actorId);
     }
     public PageResponse<ProductDTO> getProductsBySubCategory(String subCategoryId, ProductSearchRequest request) {
         requireMatchingPath(subCategoryId, request.getSubCategoryId());

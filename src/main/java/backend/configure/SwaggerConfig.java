@@ -30,7 +30,7 @@ public class SwaggerConfig {
                         .version("1.0")
                         .description(
                                 """
-                                        Backend cửa hàng thể thao — auth, tài khoản, catalog, coupon, giỏ, đơn COD và review đã mua.
+                                        Backend cửa hàng thể thao — auth, tài khoản, catalog, coupon, giỏ, đơn COD, review đã mua và audit quản trị.
 
                                         **Dùng thử:** gọi POST /api/auth/login, lấy data.token và dán token
                                         (không thêm tiền tố Bearer) vào Authorize. API quản trị yêu cầu role ADMIN;
@@ -49,6 +49,14 @@ public class SwaggerConfig {
                                         Review cần đơn COMPLETED/PAID của chính người mua, một review/đơn/sản phẩm.
                                         Review ẩn/xóa không tính điểm; dữ liệu public không lộ userId/orderId.
                                         Order/Review Instant là UTC ISO-8601 có Z; version dùng để tránh ghi đè khi sửa review.
+                                        ADMIN hide/unhide review phải có version và lý do, không khôi phục review khách đã xóa.
+                                        Các thay đổi account access/product/coupon/order status/moderation ghi audit cùng transaction.
+                                        GET /api/admin/audit-events chỉ ADMIN; không có API sửa/xóa lịch sử.
+                                        Audit lưu snapshot allowlist dạng chuỗi để đối chiếu, không phải bản sao entity hay lịch sử trước E2.
+                                        Các thao tác ghi được audit cần MongoDB replica set/sharded cluster; lỗi audit làm rollback nghiệp vụ.
+                                        Dashboard ADMIN chỉ tính doanh thu COD COMPLETED/PAID theo lịch sử hoàn tất,
+                                        tách tiền hàng/discount/ship/tổng thu; thống kê ngày UTC [from,to).
+                                        Dashboard dùng read-only snapshot transaction; không phải lợi nhuận hoặc đối soát vận chuyển.
                                         """))
                 .components(new Components()
                         .addSecuritySchemes(

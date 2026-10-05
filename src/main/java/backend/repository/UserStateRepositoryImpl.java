@@ -5,6 +5,7 @@ import backend.model.User;
 import backend.model.UserStatus;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -96,12 +97,18 @@ public class UserStateRepositoryImpl implements UserStateRepository {
 
     @Override
     public User updateAccessIfUnchanged(User expected, backend.model.UserEnum role, boolean locked, LocalDateTime now) {
+        return updateAccess(mongoTemplate, expected, role, locked, now);
+    }
+
+    /** Reuse the exact access CAS in a session-bound transaction, without saving a full User snapshot. */
+    public static User updateAccess(MongoOperations ops, User expected, backend.model.UserEnum role, boolean locked, LocalDateTime now) {
         Criteria criteria = Criteria.where("_id").is(expected.getId()).and("tokenVersion").is(expected.getTokenVersion())
                 .and("role").is(expected.getRole()).and("status").is(expected.getStatus());
         if (expected.isLocked()) criteria.and("locked").is(true);
         else criteria.and("locked").ne(true);
-        return modify(criteria, clearedOtp().set("role", role).set("locked", locked).unset("lockedUntil")
-                .inc("tokenVersion", 1).set("updatedAt", now));
+        return ops.findAndModify(Query.query(criteria), new Update().unset("otp").unset("otpExpiredAt").unset("otpPurpose")
+                .set("otpVerificationAttempts", 0).set("role", role).set("locked", locked).unset("lockedUntil")
+                .inc("tokenVersion", 1).set("updatedAt", now), FindAndModifyOptions.options().returnNew(true), User.class);
     }
 
     private Criteria eligible(User expected, OtpPurpose purpose) {

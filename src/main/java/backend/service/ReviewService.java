@@ -10,6 +10,7 @@ import jakarta.validation.Validator;
 import org.bson.Document;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.aggregation.*;
 import org.springframework.data.mongodb.core.query.*;
@@ -32,10 +33,13 @@ public class ReviewService {
     private final MongoTemplate mongo;
     private final Clock clock;
     private final Validator validator;
+    private final OrderTransactions transactions;
+    private final AdminAuditService audit;
     private static final Duration QUERY_TIMEOUT = Duration.ofSeconds(3);
 
-    public ReviewService(MongoTemplate mongo, Clock clock, Validator validator) {
+    public ReviewService(MongoTemplate mongo, Clock clock, Validator validator, OrderTransactions transactions, AdminAuditService audit) {
         this.mongo = mongo; this.clock = clock; this.validator = validator;
+        this.transactions = transactions; this.audit = audit;
     }
 
     public ReviewDTO create(String actor, String orderId, String productId, CreateReviewRequest request) {
@@ -93,13 +97,34 @@ public class ReviewService {
     }
 
     public ReviewDTO hide(String actor, String id, HideReviewRequest request) {
-        requireActor(actor); validate(request);
+        AdminAuditService.requireActor(actor); validate(request);
         Review current = load(id, null); // Called only through the ADMIN-protected namespace.
         if (current.getDeletedAt() != null) throw conflict("Review đã xóa; không thể ẩn");
         if (current.getStatus() == ReviewStatus.HIDDEN) return ReviewDTO.from(current); // Do not rewrite audit on replay.
         requireVersion(current, request.version());
-        return change(current, new Update().set("status", ReviewStatus.HIDDEN).set("lastHiddenAt", now())
-                .set("lastHiddenBy", actor).set("hideReason", request.reason().trim()));
+        return moderate(current, actor, request.reason().trim(), false);
+    }
+
+    public ReviewDTO unhide(String actor, String id, UnhideReviewRequest request) {
+        AdminAuditService.requireActor(actor); validate(request);
+        Review current = load(id, null);
+        if (current.getDeletedAt() != null) throw conflict("Review đã xóa; không thể hiện lại");
+        if (current.getStatus() == ReviewStatus.VISIBLE) return ReviewDTO.from(current);
+        requireVersion(current, request.version());
+        return moderate(current, actor, request.reason().trim(), true);
+    }
+
+    private ReviewDTO moderate(Review current, String actor, String reason, boolean unhide) {
+        return transactions.execute(ops -> {
+            Instant time = now();
+            Update fields = new Update().set("status", unhide ? ReviewStatus.VISIBLE : ReviewStatus.HIDDEN);
+            if (unhide) fields.set("lastUnhiddenAt", time).set("lastUnhiddenBy", actor).set("unhideReason", reason);
+            else fields.set("lastHiddenAt", time).set("lastHiddenBy", actor).set("hideReason", reason);
+            Review saved = change(ops, current, fields);
+            audit.append(ops, actor, unhide ? AdminAuditAction.REVIEW_UNHIDDEN : AdminAuditAction.REVIEW_HIDDEN,
+                    saved.getId(), AdminAuditService.snapshot(current), AdminAuditService.snapshot(saved), reason);
+            return ReviewDTO.from(saved);
+        });
     }
 
     public PageResponse<PublicReviewDTO> publicList(String productId, ReviewSearchRequest request) {
@@ -125,11 +150,15 @@ public class ReviewService {
     }
 
     private ReviewDTO change(Review current, Update fields) {
-        Review saved = mongo.findAndModify(query(Criteria.where("id").is(current.getId()).and("schemaVersion").is(1)
+        return ReviewDTO.from(change(mongo, current, fields));
+    }
+
+    private Review change(MongoOperations ops, Review current, Update fields) {
+        Review saved = ops.findAndModify(query(Criteria.where("id").is(current.getId()).and("schemaVersion").is(1)
                         .and("userId").is(current.getUserId()).and("version").is(current.getVersion()).and("deletedAt").is(null)),
                 fields.inc("version", 1).set("updatedAt", now()), FindAndModifyOptions.options().returnNew(true), Review.class);
         if (saved == null) throw conflict("Review đã thay đổi; hãy tải lại trước khi cập nhật");
-        return ReviewDTO.from(saved);
+        return saved;
     }
 
     private Review load(String id, String actor) {

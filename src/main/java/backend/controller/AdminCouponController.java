@@ -19,12 +19,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import org.springframework.security.core.Authentication;
 
 /** SecurityConfig requires ADMIN for every endpoint in this namespace. */
 @RestController
 @RequestMapping("/api/admin/coupons")
 @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Thành công")
-@Tag(name = "Admin Coupons", description = "Quản trị coupon; yêu cầu ADMIN, không tự tiêu thụ lượt dùng")
+@Tag(name = "Admin Coupons", description = "Quản trị coupon; ADMIN, không tự tiêu thụ lượt dùng. Các ghi CRUD và audit cùng transaction, cần MongoDB replica set/sharded cluster; không có fallback ghi từng phần.")
 @SecurityRequirement(name = "bearerAuth")
 public class AdminCouponController {
     private final CouponService couponService;
@@ -37,8 +38,8 @@ public class AdminCouponController {
     @Operation(summary = "Tạo coupon", description = "Code duy nhất sau trim/chữ hoa. usedCount do hệ thống tạo bằng 0, không nhận từ client.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Đã tạo coupon")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Code đã tồn tại")
-    public ResponseEntity<ApiResponse<CouponDTO>> create(@Valid @RequestBody CouponRequest request) {
-        return ResponseEntity.status(201).body(ApiResponse.success(couponService.createCoupon(request),
+    public ResponseEntity<ApiResponse<CouponDTO>> create(@Valid @RequestBody CouponRequest request, Authentication authentication) {
+        return ResponseEntity.status(201).body(ApiResponse.success(couponService.createCoupon(request, authentication.getName()),
                 "Thêm mã giảm giá thành công", 201));
     }
 
@@ -72,17 +73,17 @@ public class AdminCouponController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Không tìm thấy coupon")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Trùng code, hạ giới hạn dưới lượt đã dùng hoặc có cập nhật đồng thời")
     public ResponseEntity<ApiResponse<CouponDTO>> update(@PathVariable String id,
-                                                         @Valid @RequestBody CouponRequest request) {
-        return ResponseEntity.ok(ApiResponse.success(couponService.updateCoupon(id, request),
+                                                         @Valid @RequestBody CouponRequest request, Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success(couponService.updateCoupon(id, request, authentication.getName()),
                 "Cập nhật mã giảm giá thành công"));
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Xóa coupon chưa sử dụng", description = "Xóa document khi usedCount=0. Mã đã phát sinh lượt dùng phải giữ lịch sử và chuyển INACTIVE, không xóa.")
+    @Operation(summary = "Xóa coupon chưa sử dụng", description = "Chỉ xóa khi usedCount=0 và hasBeenUsed không true; mã đã từng dùng vẫn giữ sau khi đơn bị hủy. CAS version và audit cùng transaction. Mã có lịch sử cần chuyển INACTIVE, không xóa.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Không tìm thấy coupon")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Coupon đã được sử dụng hoặc có cập nhật đồng thời")
-    public ResponseEntity<ApiResponse<Void>> delete(@PathVariable String id) {
-        couponService.deleteCoupon(id);
+    public ResponseEntity<ApiResponse<Void>> delete(@PathVariable String id, Authentication authentication) {
+        couponService.deleteCoupon(id, authentication.getName());
         return ResponseEntity.ok(ApiResponse.success(null, "Xóa mã giảm giá thành công"));
     }
 }

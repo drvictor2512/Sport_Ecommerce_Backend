@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/admin/orders")
-@Tag(name = "Admin Orders", description = "ADMIN quản lý COD; chuyển trạng thái hợp lệ, không xóa đơn")
+@Tag(name = "Admin Orders", description = "ADMIN quản lý COD; chuyển trạng thái hợp lệ, không xóa đơn. Trạng thái/kho/coupon/audit cùng transaction; lặp trạng thái không ghi thêm audit.")
 @SecurityRequirement(name = "bearerAuth")
 public class AdminOrderController {
     private final OrderService orders;

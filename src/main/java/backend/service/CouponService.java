@@ -30,13 +30,16 @@ public class CouponService {
 
     private final CouponRepository couponRepository;
     private final Clock clock;
+    private final AuditedAdminWrites adminWrites;
 
-    public CouponService(CouponRepository couponRepository, Clock clock) {
+    public CouponService(CouponRepository couponRepository, Clock clock, AuditedAdminWrites adminWrites) {
         this.couponRepository = couponRepository;
         this.clock = clock;
+        this.adminWrites = adminWrites;
     }
 
-    public CouponDTO createCoupon(CouponRequest request) {
+    public CouponDTO createCoupon(CouponRequest request, String actor) {
+        AdminAuditService.requireActor(actor);
         validateBusinessRules(request);
         String code = CatalogText.couponCode(request.getCode());
         ensureUniqueCode(code, null);
@@ -58,7 +61,7 @@ public class CouponService {
                 .status(request.getStatus())
                 .build();
 
-        return convertToDTO(couponRepository.save(coupon));
+        return convertToDTO(adminWrites.saveCoupon(coupon, actor, true));
     }
 
     public List<CouponDTO> getAllCoupons() {
@@ -73,7 +76,8 @@ public class CouponService {
         return convertToDTO(findByCodeForManagement(code));
     }
 
-    public CouponDTO updateCoupon(String id, CouponRequest request) {
+    public CouponDTO updateCoupon(String id, CouponRequest request, String actor) {
+        AdminAuditService.requireActor(actor);
         Coupon coupon = findById(id);
         validateBusinessRules(request);
         validateUsageLimit(request.getUsageLimit(), coupon.getUsedCount());
@@ -93,16 +97,17 @@ public class CouponService {
         coupon.setUsageLimit(request.getUsageLimit());
         coupon.setStatus(request.getStatus());
 
-        return convertToDTO(couponRepository.save(coupon));
+        return convertToDTO(adminWrites.saveCoupon(coupon, actor, false));
     }
 
-    public void deleteCoupon(String id) {
+    public void deleteCoupon(String id, String actor) {
+        AdminAuditService.requireActor(actor);
         Coupon coupon = findById(id);
         if (coupon.getUsedCount() > 0 || coupon.isHasBeenUsed()) {
             throw new ResourceConflictException(
                     "Mã giảm giá đã phát sinh lượt dùng; hãy chuyển trạng thái sang INACTIVE để giữ lịch sử");
         }
-        couponRepository.delete(coupon);
+        adminWrites.deleteCoupon(coupon, actor);
     }
 
     /**

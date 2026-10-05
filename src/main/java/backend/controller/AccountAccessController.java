@@ -18,7 +18,7 @@ public class AccountAccessController {
     private final AccountAccessService access;
     public AccountAccessController(AccountAccessService access) { this.access = access; }
     @PutMapping("/{id}/access")
-    @Operation(summary = "Đổi quyền/khóa tài khoản", description = "role và locked bắt buộc. Thành công thu hồi toàn bộ token cũ của tài khoản được cập nhật.")
+    @Operation(summary = "Đổi quyền/khóa tài khoản", description = "role và locked bắt buộc. Thu hồi toàn bộ token cũ và xóa OTP hiện tại, giữ các giới hạn gửi OTP. CAS thay đổi quyền/khóa và audit cùng transaction; actor lấy từ JWT. Cần MongoDB replica set/sharded cluster. Không phải API bootstrap ADMIN công khai; không bổ sung chính sách last-admin/self-demotion ở E2.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Không tìm thấy tài khoản")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Tài khoản đã thay đổi đồng thời")
     public ApiResponse<AccountAccessDTO> update(@PathVariable String id, @Valid @RequestBody UpdateAccountAccessRequest request, Authentication authentication) {

@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 @RestController
 @RequestMapping("/api/admin/products")
 @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Thành công")
-@Tag(name = "Admin Products", description = "Quản lý đầy đủ trạng thái và lịch sử xóa/khôi phục sản phẩm; ADMIN")
+@Tag(name = "Admin Products", description = "ADMIN: quản lý trạng thái và lịch sử xóa/khôi phục. Các thay đổi lifecycle và audit cùng transaction; lifecycleAudit là metadata gần nhất, audit-events là lịch sử append-only.")
 @SecurityRequirement(name = "bearerAuth")
 public class AdminProductController {
     private final ProductService productService;

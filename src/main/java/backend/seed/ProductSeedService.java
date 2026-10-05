@@ -23,7 +23,8 @@ public class ProductSeedService {
     @Autowired
     private CatalogReferenceWrites referenceWrites;
 
-    public int seedProducts() {
+    public int seedProducts(String actor) {
+        backend.service.AdminAuditService.requireActor(actor);
 
         List<Product> products = new ArrayList<>();
 
@@ -68,7 +69,7 @@ public class ProductSeedService {
         }
 
         // Dev seed must not bypass the same reference fence used by normal ADMIN writes.
-        for (Product product : products) referenceWrites.saveProduct(product, false);
+        for (Product product : products) referenceWrites.saveProduct(product, false, actor);
 
         return products.size();
     }
