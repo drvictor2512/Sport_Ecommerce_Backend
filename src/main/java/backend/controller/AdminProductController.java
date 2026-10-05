@@ -59,7 +59,7 @@ public class AdminProductController {
     }
 
     @PostMapping("/{id}/restore")
-    @Operation(summary = "Khôi phục sản phẩm", description = "Khôi phục về INACTIVE để ADMIN kiểm tra trước khi mở bán. Danh mục con phải còn tồn tại. Sản phẩm chưa xóa hoặc đã khôi phục trả 409.")
+    @Operation(summary = "Khôi phục sản phẩm", description = "Khôi phục về INACTIVE để ADMIN kiểm tra trước khi mở bán. Danh mục con phải còn tồn tại. Sản phẩm chưa xóa hoặc đã khôi phục trả 409. Tham chiếu danh mục được bảo vệ trong transaction, cần MongoDB replica set/sharded cluster.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Không tìm thấy sản phẩm")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Sản phẩm chưa xóa, danh mục con không còn tồn tại hoặc có cập nhật đồng thời")
     public ResponseEntity<ApiResponse<ProductDTO>> restoreProduct(@PathVariable String id, Authentication authentication) {

@@ -65,7 +65,7 @@ public class CategoryController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Cập nhật danh mục (ADMIN)", description = "Bỏ subCategories hoặc null để giữ danh sách cũ; gửi danh sách để thay thế. Gửi id của danh mục con khi đổi tên để giữ quan hệ. Không bỏ danh mục con đang có sản phẩm, kể cả xóa mềm.")
+    @Operation(summary = "Cập nhật danh mục (ADMIN)", description = "Bỏ subCategories hoặc null để giữ danh sách cũ; gửi danh sách để thay thế. Gửi id của danh mục con khi đổi tên để giữ quan hệ. Không bỏ danh mục con đang có sản phẩm, kể cả xóa mềm. Khi bỏ child, dùng transaction MongoDB replica set/sharded cluster để bảo vệ tham chiếu; version cũ trả 409.")
     @SecurityRequirement(name = "bearerAuth")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Không tìm thấy danh mục")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Trùng tên danh mục hoặc có cập nhật đồng thời")
@@ -79,10 +79,11 @@ public class CategoryController {
         );
     }
     @DeleteMapping("/{id}")
-    @Operation(summary = "Xóa danh mục không có sản phẩm (ADMIN)", description = "Xóa document. Trả 400 khi còn sản phẩm ở danh mục con, kể cả đã xóa mềm; cần khôi phục và chuyển chúng sang danh mục khác trước.")
+    @Operation(summary = "Xóa danh mục không có sản phẩm (ADMIN)", description = "Xóa document. Trả 400 khi còn sản phẩm ở danh mục con, kể cả đã xóa mềm; cần khôi phục và chuyển chúng sang danh mục khác trước. Kiểm tra tham chiếu và xóa trong transaction MongoDB replica set/sharded cluster; version cũ trả 409.")
     @SecurityRequirement(name = "bearerAuth")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Danh mục còn sản phẩm")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Không tìm thấy danh mục")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Có cập nhật đồng thời")
     public ResponseEntity<ApiResponse<Void>> deleteCategory(@PathVariable String id) {
         categoryService.deleteCategory(id);
         return ResponseEntity.ok(
@@ -125,7 +126,7 @@ public class CategoryController {
         );
     }
     @DeleteMapping("/{categoryId}/subcategories/{subCategoryId}")
-    @Operation(summary = "Xóa danh mục con không có sản phẩm (ADMIN)", description = "Trả 400 khi còn sản phẩm tham chiếu, kể cả đã xóa mềm.")
+    @Operation(summary = "Xóa danh mục con không có sản phẩm (ADMIN)", description = "Trả 400 khi còn sản phẩm tham chiếu, kể cả đã xóa mềm. Kiểm tra và bỏ child trong transaction MongoDB replica set/sharded cluster; version cũ trả 409.")
     @SecurityRequirement(name = "bearerAuth")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Danh mục con còn sản phẩm")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Không tìm thấy danh mục cha/con")

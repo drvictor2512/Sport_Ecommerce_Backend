@@ -32,7 +32,7 @@ public class OrderTransactions {
         } catch (MongoException e) {
             DataAccessException translated = template.getExceptionTranslator().translateExceptionIfPossible(e);
             if (translated != null) throw translated;
-            throw new org.springframework.dao.DataAccessResourceFailureException("Checkout transaction unavailable", e);
+            throw new org.springframework.dao.DataAccessResourceFailureException("MongoDB transaction unavailable", e);
         }
     }
 }

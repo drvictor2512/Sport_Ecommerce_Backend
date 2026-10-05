@@ -5,7 +5,7 @@ import backend.model.Product;
 import backend.model.ProductStatus;
 import backend.model.SubCategory;
 import backend.repository.CategoryRepository;
-import backend.repository.ProductRepository;
+import backend.service.CatalogReferenceWrites;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -21,7 +21,7 @@ public class ProductSeedService {
     private CategoryRepository categoryRepository;
 
     @Autowired
-    private ProductRepository productRepository;
+    private CatalogReferenceWrites referenceWrites;
 
     public int seedProducts() {
 
@@ -67,7 +67,8 @@ public class ProductSeedService {
             }
         }
 
-        productRepository.saveAll(products);
+        // Dev seed must not bypass the same reference fence used by normal ADMIN writes.
+        for (Product product : products) referenceWrites.saveProduct(product, false);
 
         return products.size();
     }

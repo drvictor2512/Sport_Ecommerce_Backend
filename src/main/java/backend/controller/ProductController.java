@@ -28,7 +28,7 @@ public class ProductController {
     @Autowired
     private ProductService productService;
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Tạo sản phẩm (ADMIN)", description = "Multipart: cần 1–6 ảnh, các field thông tin sản phẩm bắt buộc. subCategoryId phải tồn tại.")
+    @Operation(summary = "Tạo sản phẩm (ADMIN)", description = "Multipart: cần 1–6 ảnh, các field thông tin sản phẩm bắt buộc. subCategoryId phải tồn tại. Kiểm tra danh mục và ghi sản phẩm trong transaction; cần MongoDB replica set/sharded cluster. Upload ảnh nằm ngoài transaction.")
     @SecurityRequirement(name = "bearerAuth")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Đã tạo sản phẩm")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "413", description = "Vượt dung lượng upload")
@@ -108,7 +108,7 @@ public class ProductController {
         );
     }
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Cập nhật sản phẩm (ADMIN)", description = "Gửi đủ field bắt buộc, không phải PATCH. Bỏ images để giữ ảnh cũ; gửi ảnh mới để thay toàn bộ bộ ảnh. Không cập nhật sản phẩm đã xóa mềm.")
+    @Operation(summary = "Cập nhật sản phẩm (ADMIN)", description = "Gửi đủ field bắt buộc, không phải PATCH. Bỏ images để giữ ảnh cũ; gửi ảnh mới để thay toàn bộ bộ ảnh. Không cập nhật sản phẩm đã xóa mềm. Transaction bảo vệ tham chiếu danh mục, cần MongoDB replica set/sharded cluster; xung đột version trả 409 để tải lại.")
     @SecurityRequirement(name = "bearerAuth")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Không tìm thấy sản phẩm")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Sản phẩm đã xóa mềm hoặc có cập nhật đồng thời")

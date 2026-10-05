@@ -37,6 +37,9 @@ public class ProductService {
     @Autowired
     private MediaService mediaService;
 
+    @Autowired
+    private CatalogReferenceWrites referenceWrites;
+
     public ProductDTO createProduct(ProductRequest request) {
 
         String subCategoryId = trimToNull(request.getSubCategoryId());
@@ -62,9 +65,9 @@ public class ProductService {
                 .build();
 
         try {
-            return convertToDTO(productRepository.save(product));
+            return convertToDTO(referenceWrites.saveProduct(product, false));
         } catch (RuntimeException e) {
-            mediaService.queue(publicIds, "PRODUCT_SAVE_FAILED");
+            if (definitelyFailed(e)) mediaService.queue(publicIds, "PRODUCT_SAVE_FAILED");
             throw e;
         }
     }
@@ -132,9 +135,9 @@ public class ProductService {
         }
         product.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
         Product savedProduct;
-        try { savedProduct = productRepository.save(product); }
+        try { savedProduct = referenceWrites.saveProduct(product, false); }
         catch (RuntimeException e) {
-            if (!newPublicIds.isEmpty()) mediaService.queue(newPublicIds, "PRODUCT_SAVE_FAILED");
+            if (!newPublicIds.isEmpty() && definitelyFailed(e)) mediaService.queue(newPublicIds, "PRODUCT_SAVE_FAILED");
             throw e;
         }
         if (!newPublicIds.isEmpty() && oldPublicIds != null && !oldPublicIds.isEmpty()) mediaService.queue(oldPublicIds, "PRODUCT_IMAGES_REPLACED");
@@ -175,7 +178,14 @@ public class ProductService {
         product.setLastRestoredAt(now);
         product.setLastRestoredBy(actorId);
         product.setUpdatedAt(now);
-        return convertToAdminDTO(productRepository.save(product));
+        return convertToAdminDTO(referenceWrites.saveProduct(product, true));
+    }
+
+    private boolean definitelyFailed(RuntimeException e) {
+        // An unresolved commit/network error may have persisted these images. Do not schedule deletion.
+        return !(e instanceof org.springframework.dao.DataAccessException)
+                || e instanceof org.springframework.dao.OptimisticLockingFailureException
+                || e instanceof org.springframework.dao.DuplicateKeyException;
     }
 
     private void requireActor(String actorId) {

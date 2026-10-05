@@ -31,6 +31,9 @@ public class CategoryService {
     @Autowired
     private ProductRepository productRepository;
 
+    @Autowired
+    private CatalogReferenceWrites referenceWrites;
+
     public CategoryDTO createCategory(CategoryRequest request) {
 
         String name = CatalogText.categoryName(request.getName());
@@ -101,7 +104,8 @@ public class CategoryService {
         category.setSubCategories(subCategories);
         category.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
 
-        return convertToDTO(categoryRepository.save(category));
+        return convertToDTO(removedIds.isEmpty() ? categoryRepository.save(category)
+                : referenceWrites.saveCategoryRemovingChildren(category, removedIds));
     }
 
     public void deleteCategory(String id) {
@@ -113,7 +117,7 @@ public class CategoryService {
                 .toList();
         ensureNoProducts(subCategoryIds, "Không thể xóa danh mục đang có sản phẩm");
 
-        categoryRepository.deleteById(id);
+        referenceWrites.deleteCategory(category);
     }
     public SubCategoryDTO createSubCategory(String categoryId, SubCategoryRequest request) {
         Category category = categoryRepository.findById(categoryId)
@@ -198,7 +202,7 @@ public class CategoryService {
         subCategories.removeIf(item -> item.getId().equals(subCategoryId));
         category.setSubCategories(subCategories);
         category.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
-        categoryRepository.save(category);
+        referenceWrites.saveCategoryRemovingChildren(category, List.of(subCategoryId));
     }
     private List<SubCategory> resolveSubCategories(List<SubCategory> existing, List<SubCategoryRequest> requests) {
         if (requests == null) {
