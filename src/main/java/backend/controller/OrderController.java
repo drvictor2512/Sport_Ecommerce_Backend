@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/orders")
-@Tag(name = "Orders", description = "Đơn COD của user theo JWT, VND nguyên đồng; chỉ hủy PENDING")
+@Tag(name = "Orders", description = "Đơn COD/VNPay của user theo JWT, VND nguyên đồng; online chưa hỗ trợ khách hủy/refund")
 @SecurityRequirement(name = "bearerAuth")
 public class OrderController {
     private final OrderService orders;
@@ -34,7 +34,7 @@ public class OrderController {
         return ResponseEntity.status(status).body(ApiResponse.success(result.order(), result.replayed() ? "Đơn đã được tạo trước đó" : "Đã tạo đơn COD", status));
     }
     @GetMapping
-    @Operation(summary = "Danh sách đơn của mình", description = "Page từ 0, size 1–100; lọc status, mới nhất trước với ID phá hòa. Chỉ schema COD mới; không lộ đơn user khác.")
+    @Operation(summary = "Danh sách đơn của mình", description = "Page từ 0, size 1–100; lọc status, mới nhất trước với ID phá hòa. Schema mới COD/VNPay; không lộ đơn user khác.")
     public ApiResponse<PageResponse<OrderDTO>> list(@Valid @ModelAttribute OrderSearchRequest request, Authentication auth) {
         return ApiResponse.success(orders.list(auth.getName(), false, request), "Lấy danh sách đơn thành công");
     }
@@ -48,7 +48,7 @@ public class OrderController {
     @PostMapping("/{id}/cancel")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Đơn không tồn tại hoặc không thuộc owner")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Đơn không được hủy hoặc không thể hoàn tài nguyên; toàn bộ transaction rollback")
-    @Operation(summary = "Hủy đơn của mình", description = "Chỉ PENDING; hủy lặp trả đơn CANCELLED, không hoàn kho/coupon lần nữa. Không khôi phục giỏ. ADMIN muốn hủy CONFIRMED dùng API quản trị.")
+    @Operation(summary = "Hủy đơn COD của mình", description = "COD chỉ PENDING; hủy lặp trả đơn CANCELLED, không hoàn kho/coupon lần nữa. Không khôi phục giỏ. VNPay chưa hỗ trợ khách hủy/refund; thất bại đã xác minh qua IPN/QueryDR mới hoàn tài nguyên.")
     public ApiResponse<OrderDTO> cancel(@PathVariable String id, Authentication auth) {
         return ApiResponse.success(orders.cancel(auth.getName(), id, false), "Đã hủy đơn");
     }

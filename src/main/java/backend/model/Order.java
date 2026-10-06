@@ -37,7 +37,7 @@ public class Order {
     private Instant createdAt;
     private Instant updatedAt;
 
-    // APIs only expose schemaVersion=1 COD orders; legacy records are not migrated or guessed.
+    // APIs expose schemaVersion=1 COD/VNPAY orders; legacy records are not migrated or guessed.
     private Integer schemaVersion;
     @Version private Long version;
     private String idempotencyKey;

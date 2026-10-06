@@ -23,6 +23,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.*;
 import java.util.*;
+import java.util.function.BiConsumer;
 
 @Service
 public class OrderService {
@@ -58,7 +59,7 @@ public class OrderService {
         String id = "cod_" + digest(userId, key);
         String hash = digest(request.cartVersion().toString(), recipient.name(), recipient.phone(), recipient.address(), code == null ? "" : code);
         try {
-            return transactions.execute(ops -> checkout(ops, userId, key, id, hash, recipient, code, request.cartVersion()));
+            return transactions.execute(ops -> checkout(ops, userId, key, id, hash, recipient, code, request.cartVersion(), "COD", (session, order) -> {}));
         } catch (DuplicateKeyException e) {
             // A competing identical key can win after our snapshot. Resolve in a fresh primary transaction.
             return transactions.execute(ops -> {
@@ -69,8 +70,25 @@ public class OrderService {
         }
     }
 
+    // Payment creation uses these SAME session-bound resource writes, never a nested transaction.
+    CheckoutResult checkoutOnline(MongoOperations ops, String userId, String key, CheckoutRequest request,
+                                  BiConsumer<MongoOperations, Order> createPayment) {
+        requireUser(userId);
+        if (key == null || !key.matches("[A-Za-z0-9._:-]{1,100}"))
+            throw new IllegalArgumentException("Idempotency-Key bắt buộc, 1–100 ký tự ASCII chữ/số/._:-");
+        if (request == null) throw new IllegalArgumentException("Thiếu thông tin checkout");
+        var violations = validator.validate(request);
+        if (!violations.isEmpty()) throw new ConstraintViolationException(violations);
+        ShippingRecipient recipient = request.recipient().normalized();
+        String code = request.couponCode() == null || request.couponCode().isBlank() ? null : CatalogText.couponCode(request.couponCode());
+        String hash = digest(request.cartVersion().toString(), recipient.name(), recipient.phone(), recipient.address(), code == null ? "" : code);
+        return checkout(ops, userId, key, "vnp_" + digest(userId, key), hash, recipient, code,
+                request.cartVersion(), "VNPAY", createPayment);
+    }
+
     private CheckoutResult checkout(MongoOperations ops, String userId, String key, String id, String hash,
-                                    ShippingRecipient recipient, String code, long cartVersion) {
+                                    ShippingRecipient recipient, String code, long cartVersion, String method,
+                                    BiConsumer<MongoOperations, Order> createPayment) {
         Order existing = find(ops, id);
         if (existing != null) return replay(existing, userId, key, hash);
         Cart cart = ops.findById(userId, Cart.class);
@@ -101,14 +119,15 @@ public class OrderService {
             if (coupon == null || coupon.getVersion() == null) throw new CouponNotApplicableException("Mã giảm giá không khả dụng");
             discount = coupons.checkoutDiscount(coupon, total, LocalDateTime.ofInstant(now, ZoneOffset.UTC));
         }
-        Order order = Order.builder().id(id).orderCode("COD-" + id.substring(4)).schemaVersion(1)
+        Order order = Order.builder().id(id).orderCode(method + "-" + id.substring(4)).schemaVersion(1)
                 .userId(userId).idempotencyKey(key).requestHash(hash).cartVersion(cartVersion)
-                .currency("VND").paymentMethod("COD").paymentStatus(PaymentStatus.UNPAID).status(OrderStatus.PENDING)
+                .currency("VND").paymentMethod(method).paymentStatus(PaymentStatus.UNPAID).status(OrderStatus.PENDING)
                 .recipient(recipient).shippingAddress(recipient.address()).items(items)
                 .couponId(coupon == null ? null : coupon.getId()).coupon(coupon == null ? null : OrderCouponSnapshot.from(coupon))
                 .itemsTotal(total).discountAmount(discount).shippingFee(shippingFee).grandTotal(total.subtract(discount).add(shippingFee))
                 .createdAt(now).updatedAt(now).history(List.of(new OrderStatusEvent(OrderStatus.PENDING, userId, now))).build();
-        // Insert the deterministic _id first. Its existing unique index is the idempotency constraint.
+        createPayment.accept(ops, order); // Validation/payment insert rolls back with order/resources.
+        // Deterministic _ids provide idempotency without requiring a new startup index migration.
         ops.insert(order);
         for (OrderItemSnapshot item : items.stream().sorted(Comparator.comparing(OrderItemSnapshot::productId)).toList()) {
             Product product = products.get(item.productId());
@@ -181,6 +200,12 @@ public class OrderService {
             if (!admin && (target != OrderStatus.CANCELLED || order.getStatus() != OrderStatus.PENDING))
                 throw conflict("Khách chỉ được hủy đơn PENDING");
             if (admin && target == order.getStatus()) return OrderDTO.from(order);
+            if ("VNPAY".equals(order.getPaymentMethod())) {
+                if (target == OrderStatus.CANCELLED)
+                    throw conflict("Đơn VNPay chỉ hủy qua kết quả thanh toán đã xác minh; hoàn tiền chưa được hỗ trợ");
+                if (order.getPaymentStatus() != PaymentStatus.PAID)
+                    throw conflict("Chưa xác nhận thanh toán VNPay; không được xử lý giao hàng");
+            }
             boolean allowed = switch (order.getStatus()) {
                 case PENDING -> target == OrderStatus.CONFIRMED || target == OrderStatus.CANCELLED;
                 case CONFIRMED -> target == OrderStatus.SHIPPING || target == OrderStatus.CANCELLED;
@@ -194,7 +219,8 @@ public class OrderService {
                     .and("status").is(order.getStatus()).and("schemaVersion").is(1)),
                     new Update().set("status", target).inc("version", 1).set("updatedAt", now)
                             .push("history", new OrderStatusEvent(target, actor, now))
-                            .set("paymentStatus", target == OrderStatus.COMPLETED ? PaymentStatus.PAID
+                            .set("paymentStatus", "VNPAY".equals(order.getPaymentMethod()) ? order.getPaymentStatus()
+                                    : target == OrderStatus.COMPLETED ? PaymentStatus.PAID
                                     : target == OrderStatus.CANCELLED ? PaymentStatus.CANCELLED : PaymentStatus.UNPAID), Order.class).getMatchedCount());
             if (target == OrderStatus.CANCELLED) restore(ops, order, now);
             Order saved = Objects.requireNonNull(find(ops, id));
@@ -219,8 +245,21 @@ public class OrderService {
         // Cancellation does not restore the old cart: the user may already have a different cart.
     }
 
+    // Invoked only after a signed, definitive provider failure. Payment and release share one transaction.
+    void failOnline(MongoOperations ops, Order order, Instant now) {
+        if (!"VNPAY".equals(order.getPaymentMethod()) || order.getStatus() != OrderStatus.PENDING
+                || order.getPaymentStatus() != PaymentStatus.UNPAID || order.getVersion() == null)
+            throw conflict("Đơn thanh toán không ở trạng thái có thể hoàn tài nguyên");
+        matched(ops.updateFirst(Query.query(Criteria.where("id").is(order.getId()).and("version").is(order.getVersion())
+                .and("status").is(OrderStatus.PENDING).and("paymentStatus").is(PaymentStatus.UNPAID)),
+                new Update().set("status", OrderStatus.CANCELLED).set("paymentStatus", PaymentStatus.CANCELLED)
+                        .inc("version", 1).set("updatedAt", now)
+                        .push("history", new OrderStatusEvent(OrderStatus.CANCELLED, "system:vnpay", now)), Order.class).getMatchedCount());
+        restore(ops, order, now);
+    }
+
     private Order find(MongoOperations ops, String id) {
-        if (id == null || !id.matches("cod_[0-9a-f]{64}")) return null;
+        if (id == null || !id.matches("(?:cod|vnp)_[0-9a-f]{64}")) return null;
         return ops.findOne(Query.query(Criteria.where("id").is(id).and("schemaVersion").is(1)), Order.class);
     }
     private static void matched(long count) { if (count != 1) throw conflict("Dữ liệu đã thay đổi hoặc không thể hoàn tài nguyên; hãy tải lại"); }
