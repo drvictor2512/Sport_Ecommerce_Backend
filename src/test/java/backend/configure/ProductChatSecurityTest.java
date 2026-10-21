@@ -1,6 +1,11 @@
 package backend.configure;
 
 import backend.controller.ProductChatController;
+import backend.controller.AccountAccessController;
+import backend.dto.common.PageResponse;
+import backend.dto.user.AdminAccountDTO;
+import backend.service.AdminAccountQueryService;
+import backend.service.AccountAccessService;
 import backend.dto.chat.ProductChatResponse;
 import backend.service.JwtService;
 import backend.service.ProductChatService;
@@ -77,13 +82,52 @@ class ProductChatSecurityTest {
         verifyNoInteractions(chat);
     }
 
+    @Test
+    void guestCannotListAccounts() throws Exception {
+        mvc.perform(get("/api/admin/users")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(context.getBean(AdminAccountQueryService.class));
+    }
+
+    @Test
+    void ordinaryUserCannotListAccounts() throws Exception {
+        mvc.perform(get("/api/admin/users").with(user("buyer").roles("USER")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(context.getBean(AdminAccountQueryService.class));
+    }
+
+    @Test
+    void adminCanListAccountsAndFiltersAreBound() throws Exception {
+        var accounts = context.getBean(AdminAccountQueryService.class);
+        when(accounts.list(any())).thenReturn(new PageResponse<AdminAccountDTO>(List.of(), 0, 20, 0, 0, true, true));
+        mvc.perform(get("/api/admin/users").with(user("admin").roles("ADMIN"))
+                        .param("keyword", "nguyen").param("role", "USER").param("locked", "false"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isArray());
+        verify(accounts).list(argThat(r -> "nguyen".equals(r.getKeyword())
+                && r.getRole() == backend.model.UserEnum.USER && Boolean.FALSE.equals(r.getLocked())));
+    }
+
+    @Test
+    void adminListRejectsInvalidQueryParameters() throws Exception {
+        mvc.perform(get("/api/admin/users").with(user("admin").roles("ADMIN")).param("size", "101"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/users").with(user("admin").roles("ADMIN")).param("role", "UNKNOWN"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(context.getBean(AdminAccountQueryService.class));
+    }
+
     @Configuration(proxyBeanMethods = false)
     @EnableWebMvc
     @EnableWebSecurity
-    @Import({SecurityConfig.class, ProductChatController.class})
+    @Import({SecurityConfig.class, ProductChatController.class, AccountAccessController.class})
     static class TestConfig {
         @Bean
         ProductChatService chat() { return mock(ProductChatService.class); }
+
+        @Bean
+        AdminAccountQueryService accounts() { return mock(AdminAccountQueryService.class); }
+
+        @Bean
+        AccountAccessService access() { return mock(AccountAccessService.class); }
 
         @Bean
         SecurityErrorHandler errors() { return new SecurityErrorHandler(JsonMapper.builder().build()); }
