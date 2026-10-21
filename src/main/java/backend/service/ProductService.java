@@ -1,5 +1,6 @@
 package backend.service;
 
+import backend.util.ActorValidation;
 import backend.dto.product.ProductDTO;
 import backend.dto.product.ProductRequest;
 import backend.dto.product.ProductSearchRequest;
@@ -38,7 +39,7 @@ public class ProductService {
 
     @Autowired
     private CatalogReferenceWrites referenceWrites;
-    @Autowired private AuditedAdminWrites adminWrites;
+    @Autowired private AdminWrites adminWrites;
 
     public ProductDTO createProduct(ProductRequest request, String actor) {
         requireActor(actor);
@@ -65,12 +66,7 @@ public class ProductService {
                 .updatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC))
                 .build();
 
-        try {
-            return convertToDTO(referenceWrites.saveProduct(product, false, actor));
-        } catch (RuntimeException e) {
-            if (definitelyFailed(e)) mediaService.queue(publicIds, "PRODUCT_SAVE_FAILED");
-            throw e;
-        }
+        return convertToDTO(referenceWrites.saveProduct(product, false, actor));
     }
 
 
@@ -127,22 +123,14 @@ public class ProductService {
         product.setStockQuantity(request.getStockQuantity());
         product.setStatus(request.getStatus());
 
-        List<String> oldPublicIds = product.getImagePublicIds();
-        List<String> newPublicIds = List.of();
         if (request.getImages() != null && !request.getImages().isEmpty()) {
             var uploaded = mediaService.uploadImages(request.getImages());
-            newPublicIds = uploaded.stream().map(CloudinaryService.UploadedImage::publicId).toList();
+            List<String> newPublicIds = uploaded.stream().map(CloudinaryService.UploadedImage::publicId).toList();
             product.setImageUrls(uploaded.stream().map(CloudinaryService.UploadedImage::url).toList());
             product.setImagePublicIds(newPublicIds);
         }
         product.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
-        Product savedProduct;
-        try { savedProduct = referenceWrites.saveProduct(product, false, actor); }
-        catch (RuntimeException e) {
-            if (!newPublicIds.isEmpty() && definitelyFailed(e)) mediaService.queue(newPublicIds, "PRODUCT_SAVE_FAILED");
-            throw e;
-        }
-        if (!newPublicIds.isEmpty() && oldPublicIds != null && !oldPublicIds.isEmpty()) mediaService.queue(oldPublicIds, "PRODUCT_IMAGES_REPLACED");
+        Product savedProduct = referenceWrites.saveProduct(product, false, actor);
         return convertToDTO(savedProduct);
     }
 
@@ -157,8 +145,8 @@ public class ProductService {
         product.setLastDeletedAt(now);
         product.setLastDeletedBy(actorId);
         product.setUpdatedAt(now);
-        // @Version and a transaction protect the write and append-only audit together.
-        // Do not delete the document or queue its images: restore must retain them.
+        // @Version prevents overwriting concurrent changes.
+        // Keep the document and its images for restore.
         adminWrites.deleteProduct(product, actorId);
     }
 
@@ -183,15 +171,8 @@ public class ProductService {
         return convertToAdminDTO(referenceWrites.saveProduct(product, true, actorId));
     }
 
-    private boolean definitelyFailed(RuntimeException e) {
-        // An unresolved commit/network error may have persisted these images. Do not schedule deletion.
-        return !(e instanceof org.springframework.dao.DataAccessException)
-                || e instanceof org.springframework.dao.OptimisticLockingFailureException
-                || e instanceof org.springframework.dao.DuplicateKeyException;
-    }
-
     private void requireActor(String actorId) {
-        AdminAuditService.requireActor(actorId);
+        ActorValidation.requireActor(actorId);
     }
     public PageResponse<ProductDTO> getProductsBySubCategory(String subCategoryId, ProductSearchRequest request) {
         requireMatchingPath(subCategoryId, request.getSubCategoryId());

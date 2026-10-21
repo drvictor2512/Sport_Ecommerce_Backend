@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/products")
 @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Thành công")
-@Tag(name = "Products", description = "Catalog công khai; ghi cần ADMIN. Create/update/delete và audit cùng transaction, cần MongoDB replica set/sharded cluster. Upload bên ngoài transaction.")
+@Tag(name = "Products", description = "Catalog công khai; ghi cần ADMIN. Create/update/delete có kiểm tra version và transaction, cần MongoDB replica set/sharded cluster. Upload bên ngoài transaction.")
 public class ProductController {
     @Autowired
     private ProductService productService;

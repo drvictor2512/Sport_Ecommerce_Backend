@@ -1,5 +1,6 @@
 package backend.service;
 
+import backend.util.ActorValidation;
 import backend.dto.common.PageResponse;
 import backend.dto.review.*;
 import backend.exception.ResourceConflictException;
@@ -34,16 +35,13 @@ public class ReviewService {
     private final Clock clock;
     private final Validator validator;
     private final OrderTransactions transactions;
-    private final AdminAuditService audit;
     private static final Duration QUERY_TIMEOUT = Duration.ofSeconds(3);
 
-    public ReviewService(MongoTemplate mongo, Clock clock, Validator validator, OrderTransactions transactions,
-            AdminAuditService audit) {
+    public ReviewService(MongoTemplate mongo, Clock clock, Validator validator, OrderTransactions transactions) {
         this.mongo = mongo;
         this.clock = clock;
         this.validator = validator;
         this.transactions = transactions;
-        this.audit = audit;
     }
 
     public ReviewDTO create(String actor, String orderId, String productId, CreateReviewRequest request) {
@@ -113,25 +111,25 @@ public class ReviewService {
         requireVersionInput(version);
         Review current = load(id, actor);
         if (current.getDeletedAt() != null)
-            return; // Replay keeps the original audit, even with the pre-delete version.
+            return; // Replay keeps the original deletion metadata, even with the pre-delete version.
         requireVersion(current, version);
         change(current, new Update().set("deletedAt", now()).set("deletedBy", actor));
     }
 
     public ReviewDTO hide(String actor, String id, HideReviewRequest request) {
-        AdminAuditService.requireActor(actor);
+        ActorValidation.requireActor(actor);
         validate(request);
         Review current = load(id, null); // Called only through the ADMIN-protected namespace.
         if (current.getDeletedAt() != null)
             throw conflict("Review đã xóa; không thể ẩn");
         if (current.getStatus() == ReviewStatus.HIDDEN)
-            return ReviewDTO.from(current); // Do not rewrite audit on replay.
+            return ReviewDTO.from(current); // Preserve moderation metadata on replay.
         requireVersion(current, request.version());
         return moderate(current, actor, request.reason().trim(), false);
     }
 
     public ReviewDTO unhide(String actor, String id, UnhideReviewRequest request) {
-        AdminAuditService.requireActor(actor);
+        ActorValidation.requireActor(actor);
         validate(request);
         Review current = load(id, null);
         if (current.getDeletedAt() != null)
@@ -151,8 +149,7 @@ public class ReviewService {
             else
                 fields.set("lastHiddenAt", time).set("lastHiddenBy", actor).set("hideReason", reason);
             Review saved = change(ops, current, fields);
-            audit.append(ops, actor, unhide ? AdminAuditAction.REVIEW_UNHIDDEN : AdminAuditAction.REVIEW_HIDDEN,
-                    saved.getId(), AdminAuditService.snapshot(current), AdminAuditService.snapshot(saved), reason);
+
             return ReviewDTO.from(saved);
         });
     }

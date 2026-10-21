@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.util.Map;
 import java.util.HashMap;
-import java.util.Set;
 import java.net.URI;
 
 @Service
@@ -38,14 +37,6 @@ public class CloudinaryService {
         } catch (IOException | RuntimeException e) { throw new MediaDeliveryException(); }
     }
 
-    public void destroyManagedImage(String publicId) {
-        if (!isManagedId(publicId)) throw new IllegalArgumentException("Refusing to delete an unmanaged image");
-        Map<String, Object> options = options(); options.put("invalidate", true);
-        try {
-            Map<?, ?> result = cloudinary.uploader().destroy(publicId, options);
-            if (!Set.of("ok", "not found").contains(result.get("result"))) throw new MediaDeliveryException();
-        } catch (IOException | RuntimeException e) { throw new MediaDeliveryException(); }
-    }
 
     public static boolean isManagedId(String publicId) {
         return publicId != null && publicId.matches("WWWJAVA/managed/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");

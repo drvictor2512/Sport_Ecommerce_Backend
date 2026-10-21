@@ -30,7 +30,7 @@ public class SwaggerConfig {
                                                 .version("1.0")
                                                 .description(
                                                                 """
-                                                                                Backend cửa hàng thể thao — auth, catalog, coupon, giỏ, đơn COD/VNPay Sandbox, review đã mua và audit quản trị.
+                                                                                Backend cửa hàng thể thao — auth, catalog, coupon, giỏ, đơn COD/VNPay Sandbox, review đã mua.
 
                                                                                 """))
                                 .components(new Components()

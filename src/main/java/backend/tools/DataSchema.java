@@ -61,16 +61,6 @@ public final class DataSchema {
                         .append("createdAt", -1).append("_id", 1), new IndexOptions().name("ix_reviews_owner_created_v1"));
         database.getCollection("reviews").createIndex(new Document("schemaVersion", 1).append("createdAt", -1).append("_id", 1),
                 new IndexOptions().name("ix_reviews_admin_created_v1"));
-        // E2 append-only audit: no TTL, backfill or new startup gate. Install deliberately with SchemaTool apply.
-        database.getCollection("payments").createIndex(new Document("schemaVersion", 1).append("state", 1)
-                        .append("expiresAt", 1), new IndexOptions().name("ix_payments_reconciliation_v1"));
-        // No TTL: unresolved/paid payment records and provider transaction bindings must not disappear.
-        database.getCollection("admin_audit_events").createIndex(new Document("schemaVersion", 1)
-                        .append("occurredAt", -1).append("_id", 1), new IndexOptions().name("ix_admin_audit_created_v1"));
-        database.getCollection("admin_audit_events").createIndex(new Document("schemaVersion", 1).append("resourceId", 1)
-                        .append("occurredAt", -1).append("_id", 1), new IndexOptions().name("ix_admin_audit_resource_v1"));
-        database.getCollection("admin_audit_events").createIndex(new Document("schemaVersion", 1).append("actorId", 1)
-                        .append("occurredAt", -1).append("_id", 1), new IndexOptions().name("ix_admin_audit_actor_v1"));
         // E3 read-only metrics: explicit performance indexes, not migrations or startup requirements.
         database.getCollection("orders").createIndex(new Document("schemaVersion", 1).append("paymentMethod", 1)
                         .append("currency", 1).append("createdAt", 1), new IndexOptions().name("ix_orders_dashboard_created_v1"));

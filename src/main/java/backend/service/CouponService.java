@@ -1,5 +1,6 @@
 package backend.service;
 
+import backend.util.ActorValidation;
 import backend.dto.coupon.CouponDTO;
 import backend.dto.coupon.CouponPreviewDTO;
 import backend.dto.coupon.CouponPreviewRequest;
@@ -30,16 +31,16 @@ public class CouponService {
 
     private final CouponRepository couponRepository;
     private final Clock clock;
-    private final AuditedAdminWrites adminWrites;
+    private final AdminWrites adminWrites;
 
-    public CouponService(CouponRepository couponRepository, Clock clock, AuditedAdminWrites adminWrites) {
+    public CouponService(CouponRepository couponRepository, Clock clock, AdminWrites adminWrites) {
         this.couponRepository = couponRepository;
         this.clock = clock;
         this.adminWrites = adminWrites;
     }
 
     public CouponDTO createCoupon(CouponRequest request, String actor) {
-        AdminAuditService.requireActor(actor);
+        ActorValidation.requireActor(actor);
         validateBusinessRules(request);
         String code = CatalogText.couponCode(request.getCode());
         ensureUniqueCode(code, null);
@@ -77,7 +78,7 @@ public class CouponService {
     }
 
     public CouponDTO updateCoupon(String id, CouponRequest request, String actor) {
-        AdminAuditService.requireActor(actor);
+        ActorValidation.requireActor(actor);
         Coupon coupon = findById(id);
         validateBusinessRules(request);
         validateUsageLimit(request.getUsageLimit(), coupon.getUsedCount());
@@ -101,7 +102,7 @@ public class CouponService {
     }
 
     public void deleteCoupon(String id, String actor) {
-        AdminAuditService.requireActor(actor);
+        ActorValidation.requireActor(actor);
         Coupon coupon = findById(id);
         if (coupon.getUsedCount() > 0 || coupon.isHasBeenUsed()) {
             throw new ResourceConflictException(

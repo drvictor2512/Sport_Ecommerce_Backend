@@ -1,5 +1,6 @@
 package backend.service;
 
+import backend.util.ActorValidation;
 import backend.dto.user.*;
 import backend.exception.*;
 import backend.repository.UserRepository;
@@ -10,11 +11,11 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class AccountAccessService {
     private final UserRepository users;
-    private final AuditedAdminWrites writes;
-    public AccountAccessService(UserRepository users, AuditedAdminWrites writes) { this.users = users; this.writes = writes; }
+    private final AdminWrites writes;
+    public AccountAccessService(UserRepository users, AdminWrites writes) { this.users = users; this.writes = writes; }
 
     public AccountAccessDTO update(String actorId, String userId, UpdateAccountAccessRequest request) {
-        AdminAuditService.requireActor(actorId);
+        ActorValidation.requireActor(actorId);
         var expected = users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
         if (request.getRole() == null || request.getLocked() == null) throw new IllegalArgumentException("Thiếu quyền hoặc trạng thái khóa");
         var changed = writes.updateAccess(expected, request.getRole(), request.getLocked(), actorId);

@@ -1,10 +1,10 @@
 package backend.service;
 
+import backend.util.ActorValidation;
 import backend.exception.ResourceConflictException;
 import backend.model.Category;
 import backend.model.Product;
 import backend.model.SubCategory;
-import backend.model.AdminAuditAction;
 import org.springframework.beans.BeanUtils;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.mongodb.core.MongoOperations;
@@ -20,15 +20,14 @@ import java.util.UUID;
 @Service
 public class CatalogReferenceWrites {
     private final OrderTransactions transactions;
-    private final AdminAuditService audit;
 
     // The existing runner is domain-independent: one session, snapshot/primary/majority and labelled retry.
-    public CatalogReferenceWrites(OrderTransactions transactions, AdminAuditService audit) {
-        this.transactions = transactions; this.audit = audit;
+    public CatalogReferenceWrites(OrderTransactions transactions) {
+        this.transactions = transactions;
     }
 
     public Product saveProduct(Product candidate, boolean restoring, String actor) {
-        AdminAuditService.requireActor(actor);
+        ActorValidation.requireActor(actor);
         boolean creating = candidate.getId() == null;
         if (creating) candidate.setId(UUID.randomUUID().toString()); // Stable across driver callback retries.
         if (!creating && (candidate.getVersion() == null || candidate.getVersion() < 0)) throw invalidVersion();
@@ -53,9 +52,7 @@ public class CatalogReferenceWrites {
             if (ops.updateFirst(Query.query(Criteria.where("id").is(parent.getId()).and("version").is(parent.getVersion())),
                     new Update().inc("version", 1), Category.class).getMatchedCount() != 1) throw stale();
             Product saved = creating ? ops.insert(product) : ops.save(product);
-            audit.append(ops, actor, creating ? AdminAuditAction.PRODUCT_CREATED
-                            : restoring ? AdminAuditAction.PRODUCT_RESTORED : AdminAuditAction.PRODUCT_UPDATED,
-                    saved.getId(), AdminAuditService.snapshot(current), AdminAuditService.snapshot(saved), null);
+
             return saved;
         });
     }

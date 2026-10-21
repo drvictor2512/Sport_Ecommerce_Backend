@@ -9,18 +9,16 @@ import java.net.URI;
 @Component
 public class VnpayProperties {
     public static final String SANDBOX_PAYMENT_URL = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
-    public static final String SANDBOX_QUERY_URL = "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction";
-    private final String merchant, secret, paymentUrl, returnUrl, queryIp;
+    private final String merchant, secret, paymentUrl, returnUrl;
     private final int expirationMinutes;
 
     public VnpayProperties(@Value("${app.vnpay.tmn-code:}") String merchant,
                            @Value("${app.vnpay.hash-secret:}") String secret,
                            @Value("${app.vnpay.payment-url:}") String paymentUrl,
                            @Value("${app.vnpay.return-url:}") String returnUrl,
-                           @Value("${app.vnpay.expiration-minutes:15}") int expirationMinutes,
-                           @Value("${app.vnpay.query-ip:}") String queryIp) {
+                           @Value("${app.vnpay.expiration-minutes:15}") int expirationMinutes) {
         this.merchant = merchant.trim(); this.secret = secret; this.paymentUrl = paymentUrl.trim();
-        this.returnUrl = returnUrl.trim(); this.expirationMinutes = expirationMinutes; this.queryIp = queryIp.trim();
+        this.returnUrl = returnUrl.trim(); this.expirationMinutes = expirationMinutes;
     }
     public void requireReady() {
         if (!merchant.matches("[A-Za-z0-9]{8}") || secret.isBlank() || !SANDBOX_PAYMENT_URL.equals(paymentUrl)
@@ -41,5 +39,4 @@ public class VnpayProperties {
     public String paymentUrl() { return paymentUrl; }
     public String returnUrl() { return returnUrl; }
     public int expirationMinutes() { return expirationMinutes; }
-    public String queryIp() { return queryIp; }
 }

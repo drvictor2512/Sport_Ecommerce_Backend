@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/admin/reviews")
-@Tag(name = "Admin Reviews", description = "ADMIN kiểm duyệt hide/unhide có audit nguyên tử; không chỉnh rating/comment, không viết thay người mua hoặc khôi phục review khách đã xóa")
+@Tag(name = "Admin Reviews", description = "ADMIN kiểm duyệt hide/unhide có kiểm tra version; không chỉnh rating/comment, không viết thay người mua hoặc khôi phục review khách đã xóa")
 @SecurityRequirement(name = "bearerAuth")
 @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Thành công")
 public class AdminReviewController {
@@ -22,13 +22,13 @@ public class AdminReviewController {
     public AdminReviewController(ReviewService reviews) { this.reviews = reviews; }
 
     @GetMapping
-    @Operation(summary = "Danh sách review quản trị", description = "Chỉ schema mới; mọi trạng thái, mặc định includeDeleted=true. Có filter status/rating, phân trang và audit ẩn gần nhất. Không diễn giải review legacy là đã xác thực mua.")
+    @Operation(summary = "Danh sách review quản trị", description = "Chỉ schema mới; mọi trạng thái, mặc định includeDeleted=true. Có filter status/rating, phân trang và metadata ẩn gần nhất. Không diễn giải review legacy là đã xác thực mua.")
     public ApiResponse<PageResponse<ReviewDTO>> list(@ParameterObject @Valid @ModelAttribute AdminReviewSearchRequest request) {
         return ApiResponse.success(reviews.adminList(request), "Lấy danh sách đánh giá quản trị thành công");
     }
 
     @PostMapping("/{id}/hide")
-    @Operation(summary = "Ẩn review vi phạm", description = "Bắt buộc version và lý do (không nhập PII/secret); actor/thời điểm do server lấy. Không sửa rating/comment. Thay đổi và audit cùng transaction. Hide lặp không ghi thêm audit; review đã xóa không được hide.")
+    @Operation(summary = "Ẩn review vi phạm", description = "Bắt buộc version và lý do (không nhập PII/secret); actor/thời điểm do server lấy. Không sửa rating/comment. Cập nhật trong transaction. Hide lặp không thay đổi dữ liệu; review đã xóa không được hide.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Review mới không tồn tại")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Version stale hoặc review đã xóa")
     public ApiResponse<ReviewDTO> hide(@PathVariable String id, @Valid @RequestBody HideReviewRequest request, Authentication auth) {
@@ -36,7 +36,7 @@ public class AdminReviewController {
     }
 
     @PostMapping("/{id}/unhide")
-    @Operation(summary = "Hiện lại review bị ẩn", description = "ADMIN, version và lý do bắt buộc. Chỉ HIDDEN chưa xóa chuyển VISIBLE; giữ lịch sử ẩn cũ và không đổi rating/comment hay quyền mua hàng. Review đã VISIBLE là no-op, không thêm audit. Không restore review khách đã xóa; catalog ẩn vẫn không công khai review. Cần MongoDB transaction như hide.")
+    @Operation(summary = "Hiện lại review bị ẩn", description = "ADMIN, version và lý do bắt buộc. Chỉ HIDDEN chưa xóa chuyển VISIBLE; giữ lịch sử ẩn cũ và không đổi rating/comment hay quyền mua hàng. Review đã VISIBLE là no-op. Không restore review khách đã xóa; catalog ẩn vẫn không công khai review. Cần MongoDB transaction như hide.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Review mới không tồn tại")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Version stale hoặc review đã xóa")
     public ApiResponse<ReviewDTO> unhide(@PathVariable String id, @Valid @RequestBody UnhideReviewRequest request, Authentication auth) {

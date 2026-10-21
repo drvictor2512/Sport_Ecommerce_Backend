@@ -25,7 +25,7 @@ import org.springframework.security.core.Authentication;
 @RestController
 @RequestMapping("/api/admin/coupons")
 @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Thành công")
-@Tag(name = "Admin Coupons", description = "Quản trị coupon; ADMIN, không tự tiêu thụ lượt dùng. Các ghi CRUD và audit cùng transaction, cần MongoDB replica set/sharded cluster; không có fallback ghi từng phần.")
+@Tag(name = "Admin Coupons", description = "Quản trị coupon; ADMIN, không tự tiêu thụ lượt dùng. Các ghi CRUD dùng version và transaction, cần MongoDB replica set/sharded cluster; không có fallback ghi từng phần.")
 @SecurityRequirement(name = "bearerAuth")
 public class AdminCouponController {
     private final CouponService couponService;
@@ -79,7 +79,7 @@ public class AdminCouponController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Xóa coupon chưa sử dụng", description = "Chỉ xóa khi usedCount=0 và hasBeenUsed không true; mã đã từng dùng vẫn giữ sau khi đơn bị hủy. CAS version và audit cùng transaction. Mã có lịch sử cần chuyển INACTIVE, không xóa.")
+    @Operation(summary = "Xóa coupon chưa sử dụng", description = "Chỉ xóa khi usedCount=0 và hasBeenUsed không true; mã đã từng dùng vẫn giữ sau khi đơn bị hủy. CAS version trong transaction. Mã có lịch sử cần chuyển INACTIVE, không xóa.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Không tìm thấy coupon")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Coupon đã được sử dụng hoặc có cập nhật đồng thời")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable String id, Authentication authentication) {

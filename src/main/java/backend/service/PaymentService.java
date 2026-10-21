@@ -23,10 +23,8 @@ public class PaymentService {
     private final OrderService orders;
     private final VnpayGateway gateway;
     private final Clock clock;
-    private final AdminAuditService audit;
-    public PaymentService(MongoTemplate mongo, OrderTransactions transactions, OrderService orders, VnpayGateway gateway, Clock clock, AdminAuditService audit) {
+    public PaymentService(MongoTemplate mongo, OrderTransactions transactions, OrderService orders, VnpayGateway gateway, Clock clock) {
         this.mongo = mongo; this.transactions = transactions; this.orders = orders; this.gateway = gateway; this.clock = clock;
-        this.audit = audit;
     }
     public CheckoutResult checkout(String actor, String key, CheckoutRequest request, String clientIp) {
         requireActor(actor); gateway.requireReady(); VnpayGateway.requireIp(clientIp);
@@ -63,32 +61,12 @@ public class PaymentService {
         try { fields = gateway.verifiedCallback(params); }
         catch (IllegalArgumentException e) { return reply("97", "Invalid signature or parameters"); }
         catch (PaymentGatewayException e) { return reply("99", "Payment gateway unavailable"); }
-        try { return transactions.execute(ops -> apply(ops, fields, false)); }
+        try { return transactions.execute(ops -> apply(ops, fields)); }
         catch (RuntimeException e) {
             return reply("99", "Unable to confirm; retry later"); // Retry on uncertain commit; never report 00 before commit.
         }
     }
-    /** ADMIN route only. External HTTP is deliberately outside the retryable DB callback. */
-    public PaymentDTO reconcile(String actor, String id) {
-        requireActor(actor);
-        Payment payment = load(mongo, id);
-        if (payment == null) throw new ResourceNotFoundException("Không tìm thấy thanh toán");
-        Map<String, String> fields = gateway.query(payment);
-        if (!"00".equals(fields.get("vnp_ResponseCode")))
-            throw new PaymentGatewayException("VNPay chưa trả kết quả đối soát xác định; giữ nguyên trạng thái và tài nguyên");
-        VnpayIpnResponse result = transactions.execute(ops -> {
-            Payment before = load(ops, id);
-            VnpayIpnResponse applied = apply(ops, fields, true);
-            Payment after = load(ops, id);
-            if (before != null && after != null && !Objects.equals(before.getVersion(), after.getVersion()))
-                audit.append(ops, actor, AdminAuditAction.PAYMENT_RECONCILED, id,
-                        snapshot(before), snapshot(after), null);
-            return applied;
-        });
-        if (!Set.of("00", "02").contains(result.rspCode())) throw new ResourceConflictException("Kết quả đối soát không khớp Payment; chưa xác nhận thanh toán");
-        return get(actor, id, true);
-    }
-    private VnpayIpnResponse apply(MongoOperations ops, Map<String, String> fields, boolean query) {
+    private VnpayIpnResponse apply(MongoOperations ops, Map<String, String> fields) {
         Payment p = load(ops, fields.get("vnp_TxnRef"));
         if (p == null || !gateway.merchant().equals(p.getMerchant()) || !"VND".equals(p.getCurrency())) return reply("01", "Payment not found");
         if (!new BigInteger(fields.get("vnp_Amount")).equals(new BigInteger(VnpayGateway.providerAmount(p.getAmount()))))
@@ -97,7 +75,7 @@ public class PaymentService {
         boolean success = "00".equals(status) && "00".equals(response);
         // Only documented terminal error 02 with known unpaid failures can release resources.
         // 01 incomplete, 04 reversal, 07 suspected fraud, refund/unknown states require reconciliation.
-        boolean failed = "02".equals(status) && (query || Set.of("09", "10", "11", "12", "13", "24", "51", "65", "75", "79").contains(response));
+        boolean failed = "02".equals(status) && Set.of("09", "10", "11", "12", "13", "24", "51", "65", "75", "79").contains(response);
         if (p.getState() == OnlinePaymentState.SUCCEEDED || p.getState() == OnlinePaymentState.REFUND_REQUIRED) {
             if (success && !Objects.equals(p.getTransactionNo(), fields.get("vnp_TransactionNo")))
                 return reply("99", "Conflicting transaction; reconciliation required");
@@ -154,9 +132,6 @@ public class PaymentService {
     public static String paymentId(String orderId) { return "VP" + orderId.substring(4); }
     private Instant now() { return clock.instant().truncatedTo(ChronoUnit.MILLIS); }
     private static VnpayIpnResponse reply(String code, String message) { return new VnpayIpnResponse(code, message); }
-    private static Map<String, String> snapshot(Payment p) {
-        return Map.of("state", p.getState().name(), "version", p.getVersion().toString());
-    }
     private static void matched(long count) { if (count != 1) throw new ResourceConflictException("Payment đã thay đổi; thử lại"); }
     private static void requireActor(String actor) { if (actor == null || actor.isBlank()) throw new BadCredentialsException("Thiếu người dùng"); }
 }

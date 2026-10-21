@@ -48,7 +48,7 @@ public class OrderController {
     @PostMapping("/{id}/cancel")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Đơn không tồn tại hoặc không thuộc owner")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Đơn không được hủy hoặc không thể hoàn tài nguyên; toàn bộ transaction rollback")
-    @Operation(summary = "Hủy đơn COD của mình", description = "COD chỉ PENDING; hủy lặp trả đơn CANCELLED, không hoàn kho/coupon lần nữa. Không khôi phục giỏ. VNPay chưa hỗ trợ khách hủy/refund; thất bại đã xác minh qua IPN/QueryDR mới hoàn tài nguyên.")
+    @Operation(summary = "Hủy đơn COD của mình", description = "COD chỉ PENDING; hủy lặp trả đơn CANCELLED, không hoàn kho/coupon lần nữa. Không khôi phục giỏ. VNPay chưa hỗ trợ khách hủy/refund; thất bại đã xác minh qua IPN mới hoàn tài nguyên.")
     public ApiResponse<OrderDTO> cancel(@PathVariable String id, Authentication auth) {
         return ApiResponse.success(orders.cancel(auth.getName(), id, false), "Đã hủy đơn");
     }

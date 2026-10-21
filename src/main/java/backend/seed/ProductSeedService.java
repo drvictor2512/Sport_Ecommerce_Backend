@@ -1,5 +1,6 @@
 package backend.seed;
 
+import backend.util.ActorValidation;
 import backend.model.Category;
 import backend.model.Product;
 import backend.model.ProductStatus;
@@ -24,7 +25,7 @@ public class ProductSeedService {
     private CatalogReferenceWrites referenceWrites;
 
     public int seedProducts(String actor) {
-        backend.service.AdminAuditService.requireActor(actor);
+        ActorValidation.requireActor(actor);
 
         List<Product> products = new ArrayList<>();
 

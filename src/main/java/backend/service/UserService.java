@@ -49,28 +49,18 @@ public class UserService {
         user.setAddress(request.getAddress());
 
         boolean updateAvatar = request.getAvatar() != null && !request.getAvatar().isEmpty();
-        String newPublicId = null;
         if (updateAvatar) {
             var uploaded = mediaService.uploadImages(java.util.List.of(request.getAvatar())).getFirst();
             user.setAvatar(uploaded.url());
             user.setAvatarPublicId(uploaded.publicId());
-            newPublicId = uploaded.publicId();
         }
 
         user.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
 
-        User savedUser;
-        try { savedUser = userRepository.updateProfileFields(user, updateAvatar, previousAvatarPublicId); }
-        catch (RuntimeException e) {
-            if (newPublicId != null) mediaService.queue(java.util.List.of(newPublicId), "PROFILE_SAVE_FAILED");
-            throw e;
-        }
+        User savedUser = userRepository.updateProfileFields(user, updateAvatar, previousAvatarPublicId);
         if (savedUser == null) {
-            if (newPublicId != null) mediaService.queue(java.util.List.of(newPublicId), "PROFILE_SAVE_FAILED");
             throw new backend.exception.ResourceConflictException("Tài khoản hoặc ảnh đã thay đổi. Vui lòng tải lại");
         }
-        if (newPublicId != null && previousAvatarPublicId != null)
-            mediaService.queue(java.util.List.of(previousAvatarPublicId), "AVATAR_REPLACED");
 
         return convertToDTO(savedUser);
     }

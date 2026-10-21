@@ -13,7 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RestController
 @RequestMapping("/api/seed")
 @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Thành công")
-@Tag(name = "Admin Seed", description = "Tạo dữ liệu mẫu cho phát triển/demo; ADMIN. Mỗi Product và audit PRODUCT_CREATED cùng transaction; batch không atomic.")
+@Tag(name = "Admin Seed", description = "Tạo dữ liệu mẫu cho phát triển/demo; ADMIN. Mỗi Product được tạo trong transaction; batch không atomic.")
 @SecurityRequirement(name = "bearerAuth")
 public class ProductSeedController {
 

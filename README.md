@@ -81,3 +81,20 @@ Sau mỗi lần pull thay đổi backend: build lại → audit schema → chạ
 - `Required unique index missing` / `Canonical keys/... are not ready`: schema chưa phù hợp; thực hiện bước audit và báo chủ dự án.
 - JWT secret lỗi: thay `CHANGE_ME` bằng secret đủ dài.
 - Port `8080` đang được dùng: dừng instance backend cũ hoặc chạy `java -jar target/Nhom7_Backend-0.0.1-SNAPSHOT.jar --server.port=8081` và đổi URL test tương ứng.
+
+## Phạm vi backend đồ án
+
+Backend không còn API audit event (`/api/admin/audit-events`), đối soát thanh toán
+(`/api/admin/payments/{id}/reconcile`) và media cleanup (`/api/admin/media-cleanup`).
+Không cần cấu hình `VNPAY_QUERY_IP` hoặc `MEDIA_CLEANUP_ENABLED`.
+
+VNPay xác nhận thanh toán qua IPN đã kiểm tra chữ ký. Return URL và link hết hạn
+không tự đánh dấu đã trả tiền hoặc hoàn kho/coupon. Trạng thái
+`REQUIRES_RECONCILIATION` vẫn biểu thị kết quả IPN chưa xác định; backend không có
+API đối soát tự động. Các trường hợp này cần kiểm tra thủ công tại VNPay.
+
+Ảnh vẫn được upload và kiểm tra định dạng; ảnh cũ khi thay thế hoặc ảnh đã upload
+trước một lỗi lưu dữ liệu sẽ được giữ trên Cloudinary, có thể xóa thủ công.
+Metadata ngày tạo/sửa, xóa/khôi phục và kiểm duyệt gần nhất vẫn được giữ.
+Lệnh `SchemaTool audit` kiểm tra schema database, độc lập với audit event đã gỡ.
+Thay đổi mã nguồn này không xóa collection hoặc dữ liệu cũ trong database.

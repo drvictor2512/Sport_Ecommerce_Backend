@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/admin/orders")
-@Tag(name = "Admin Orders", description = "ADMIN quản lý COD/VNPay; online chỉ giao hàng sau PAID, không hủy/refund. Trạng thái/audit cùng transaction; lặp trạng thái không ghi thêm audit.")
+@Tag(name = "Admin Orders", description = "ADMIN quản lý COD/VNPay; online chỉ giao hàng sau PAID, không hủy/refund. Cập nhật trạng thái trong transaction; gửi lại trạng thái hiện tại không thay đổi dữ liệu.")
 @SecurityRequirement(name = "bearerAuth")
 public class AdminOrderController {
     private final OrderService orders;
@@ -26,7 +26,7 @@ public class AdminOrderController {
     @PutMapping("/{id}/status")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Đơn không tồn tại")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Transition không hợp lệ hoặc không thể hoàn tài nguyên")
-    @Operation(summary = "ADMIN: chuyển trạng thái đơn", description = "PENDING → CONFIRMED → SHIPPING → COMPLETED. COD hủy chỉ PENDING/CONFIRMED, COMPLETED ghi nhận đã thu tiền (ADMIN phải xác minh). VNPay chỉ chuyển trạng thái khi PAID qua IPN/QueryDR, không cho ADMIN tự đánh dấu trả tiền hoặc hủy/refund. Không chuyển ngược/hủy SHIPPING/COMPLETED. Gửi lại cùng trạng thái hiện tại không ghi thêm audit.")
+    @Operation(summary = "ADMIN: chuyển trạng thái đơn", description = "PENDING → CONFIRMED → SHIPPING → COMPLETED. COD hủy chỉ PENDING/CONFIRMED, COMPLETED ghi nhận đã thu tiền (ADMIN phải xác minh). VNPay chỉ chuyển trạng thái khi PAID qua IPN, không cho ADMIN tự đánh dấu trả tiền hoặc hủy/refund. Không chuyển ngược/hủy SHIPPING/COMPLETED. Gửi lại cùng trạng thái hiện tại không thay đổi dữ liệu.")
     public ApiResponse<OrderDTO> status(@PathVariable String id, @Valid @RequestBody OrderStatusRequest request, Authentication auth) {
         return ApiResponse.success(orders.changeStatus(auth.getName(), id, request.status(), true), "Đã cập nhật trạng thái đơn");
     }
