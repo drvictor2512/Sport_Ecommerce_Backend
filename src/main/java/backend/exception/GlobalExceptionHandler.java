@@ -33,6 +33,11 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(ChatUnavailableException.class)
+    public ResponseEntity<?> handleChatUnavailable(ChatUnavailableException e) {
+        return ResponseEntity.status(e.getStatus()).body(ApiResponse.error(e.getMessage(), e.getStatus()));
+    }
+
     @ExceptionHandler(MediaDeliveryException.class)
     public ResponseEntity<?> handleMediaFailure(MediaDeliveryException e) {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(ApiResponse.error(e.getMessage(), 502));
