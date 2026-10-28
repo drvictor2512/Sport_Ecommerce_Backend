@@ -8,7 +8,8 @@ import backend.service.AdminAccountQueryService;
 import backend.service.AccountAccessService;
 import backend.dto.chat.ProductChatResponse;
 import backend.service.JwtService;
-import backend.service.ProductChatService;
+import backend.service.ProductChatConversationService;
+import backend.service.ChatHistoryService;
 import backend.service.TokenSessionService;
 import org.junit.jupiter.api.*;
 import org.springframework.context.annotation.*;
@@ -33,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ProductChatSecurityTest {
     private AnnotationConfigWebApplicationContext context;
     private MockMvc mvc;
-    private ProductChatService chat;
+    private ProductChatConversationService chat;
 
     @BeforeEach
     void setUp() {
@@ -45,8 +46,8 @@ class ProductChatSecurityTest {
         context.setServletContext(new MockServletContext());
         context.register(TestConfig.class);
         context.refresh();
-        chat = context.getBean(ProductChatService.class);
-        when(chat.chat(any())).thenReturn(new ProductChatResponse("Hello", List.of()));
+        chat = context.getBean(ProductChatConversationService.class);
+        when(chat.chat(any(), nullable(String.class))).thenReturn(new ProductChatResponse("Hello", List.of()));
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
@@ -58,7 +59,7 @@ class ProductChatSecurityTest {
         mvc.perform(post("/api/chatbot/messages").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"Hello\",\"history\":[]}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.reply").value("Hello"));
-        verify(chat).chat(any());
+        verify(chat).chat(any(), isNull());
     }
 
     @Test
@@ -66,7 +67,7 @@ class ProductChatSecurityTest {
         mvc.perform(post("/api/chatbot/messages").with(user("buyer").roles("USER"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"Hello\"}"))
                 .andExpect(status().isOk());
-        verify(chat).chat(any());
+        verify(chat).chat(any(), eq("buyer"));
     }
 
     @Test
@@ -79,6 +80,25 @@ class ProductChatSecurityTest {
     void publicAccessOnlyAppliesToMessagePost() throws Exception {
         mvc.perform(get("/api/chatbot/messages")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/chatbot/history")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(chat);
+    }
+
+    @Test
+    void accountCanOnlyReadItsOwnHistoryEvenWithAnotherUserIdInQuery() throws Exception {
+        var history = context.getBean(ChatHistoryService.class);
+        when(history.list(eq("buyer"), any())).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0, true, true));
+        mvc.perform(get("/api/chatbot/history").with(user("buyer").roles("USER")).param("userId", "someone-else"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isArray());
+        verify(history).list(eq("buyer"), any());
+    }
+
+    @Test
+    void invalidBearerDoesNotSilentlyBecomeGuestChat() throws Exception {
+        when(context.getBean(JwtService.class).parseAccessToken("expired"))
+                .thenThrow(new io.jsonwebtoken.MalformedJwtException("Invalid token"));
+        mvc.perform(post("/api/chatbot/messages").header("Authorization", "Bearer expired")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"Hello\"}"))
+                .andExpect(status().isUnauthorized());
         verifyNoInteractions(chat);
     }
 
@@ -118,10 +138,13 @@ class ProductChatSecurityTest {
     @Configuration(proxyBeanMethods = false)
     @EnableWebMvc
     @EnableWebSecurity
-    @Import({SecurityConfig.class, ProductChatController.class, AccountAccessController.class})
+    @Import({SecurityConfig.class, ProductChatController.class, AccountAccessController.class, backend.exception.GlobalExceptionHandler.class})
     static class TestConfig {
         @Bean
-        ProductChatService chat() { return mock(ProductChatService.class); }
+        ProductChatConversationService chat() { return mock(ProductChatConversationService.class); }
+
+        @Bean
+        ChatHistoryService history() { return mock(ChatHistoryService.class); }
 
         @Bean
         AdminAccountQueryService accounts() { return mock(AdminAccountQueryService.class); }

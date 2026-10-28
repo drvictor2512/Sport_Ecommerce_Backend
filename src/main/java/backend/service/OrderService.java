@@ -92,7 +92,7 @@ public class OrderService {
         Cart cart = ops.findById(userId, Cart.class);
         validateCart(cart, userId, cartVersion);
         Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
-        List<OrderItemSnapshot> items = new ArrayList<>();
+        List<OrderDetail> items = new ArrayList<>();
         Map<String, Product> products = new TreeMap<>(); // Consistent write order reduces transaction contention.
         for (Product product : ops.find(Query.query(Criteria.where("id").in(cart.getItems().stream().map(CartItem::productId).toList())), Product.class))
             products.put(product.getId(), product);
@@ -108,7 +108,7 @@ public class OrderService {
             price = price.setScale(0);
             BigDecimal subtotal = price.multiply(BigDecimal.valueOf(item.quantity()));
             String image = p.getImageUrls() == null || p.getImageUrls().isEmpty() ? null : p.getImageUrls().getFirst();
-            items.add(new OrderItemSnapshot(p.getId(), p.getName(), image, item.quantity(), price, subtotal));
+            items.add(new OrderDetail(p.getId(), p.getName(), image, item.quantity(), price, subtotal));
             total = total.add(subtotal);
         }
         Coupon coupon = code == null ? null : ops.findOne(Query.query(Criteria.where("codeKey").is(code)), Coupon.class);
@@ -127,7 +127,7 @@ public class OrderService {
         createPayment.accept(ops, order); // Validation/payment insert rolls back with order/resources.
         // Deterministic _ids provide idempotency without requiring a new startup index migration.
         ops.insert(order);
-        for (OrderItemSnapshot item : items.stream().sorted(Comparator.comparing(OrderItemSnapshot::productId)).toList()) {
+        for (OrderDetail item : items.stream().sorted(Comparator.comparing(OrderDetail::productId)).toList()) {
             Product product = products.get(item.productId());
             Criteria condition = Criteria.where("id").is(item.productId()).and("version").is(product.getVersion())
                     .and("status").is(ProductStatus.ACTIVE).and("deletedAt").is(null).and("stockQuantity").gte(item.quantity());
@@ -228,7 +228,7 @@ public class OrderService {
     }
 
     private void restore(MongoOperations ops, Order order, Instant now) {
-        for (OrderItemSnapshot item : order.getItems().stream().sorted(Comparator.comparing(OrderItemSnapshot::productId)).toList()) {
+        for (OrderDetail item : order.getItems().stream().sorted(Comparator.comparing(OrderDetail::productId)).toList()) {
             matched(ops.updateFirst(Query.query(Criteria.where("id").is(item.productId())
                     .and("stockQuantity").gte(0).lte(Integer.MAX_VALUE - item.quantity()).and("version").gte(0)),
                     new Update().inc("stockQuantity", item.quantity()).inc("version", 1).set("updatedAt", utc(now)), Product.class).getMatchedCount());

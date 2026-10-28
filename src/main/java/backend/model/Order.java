@@ -46,7 +46,7 @@ public class Order {
     private String currency;
     private PaymentStatus paymentStatus;
     private ShippingRecipient recipient;
-    private List<OrderItemSnapshot> items;
+    private List<OrderDetail> items;
     private OrderCouponSnapshot coupon;
     @Field(targetType = FieldType.DECIMAL128) private BigDecimal itemsTotal;
     @Field(targetType = FieldType.DECIMAL128) private BigDecimal discountAmount;

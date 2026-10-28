@@ -1,26 +1,10 @@
 package backend.model;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-import org.springframework.data.annotation.Id;
-import org.springframework.data.mongodb.core.mapping.Document;
-
+import org.springframework.data.mongodb.core.mapping.Field;
+import org.springframework.data.mongodb.core.mapping.FieldType;
 import java.math.BigDecimal;
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
-@Document(collection = "order_details")
-public class OrderDetail {
 
-    @Id
-    private String id;
-
-    private String orderId;
-    private String productId;
-
-    private int quantity;
-    private BigDecimal unitPrice;
-}
+/** Chi tiết đơn hàng nhúng trong Order.items, giữ thông tin sản phẩm tại thời điểm mua. */
+public record OrderDetail(String productId, String productName, String imageUrl, int quantity,
+        @Field(targetType = FieldType.DECIMAL128) BigDecimal unitPrice,
+        @Field(targetType = FieldType.DECIMAL128) BigDecimal subtotal) {}

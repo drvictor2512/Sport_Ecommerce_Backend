@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.List;
 
 public record OrderDTO(String id, String orderCode, OrderStatus status, PaymentStatus paymentStatus,
-        String paymentMethod, String currency, ShippingRecipient recipient, List<OrderItemSnapshot> items,
+        String paymentMethod, String currency, ShippingRecipient recipient, List<OrderDetail> items,
         OrderCouponSnapshot coupon, BigDecimal itemsTotal, BigDecimal discountAmount, BigDecimal shippingFee,
         BigDecimal grandTotal, Instant createdAt, Instant updatedAt, List<OrderStatusEvent> history) {
     public static OrderDTO from(Order o) {
