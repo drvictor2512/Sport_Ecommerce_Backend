@@ -16,16 +16,17 @@ import org.springframework.util.StringUtils;
 @Conditional(ProductChatConfig.HasGeminiKey.class)
 public class ProductChatConfig {
     @Bean(destroyMethod = "close")
-    Client productChatGeminiClient(@Value("${app.gemini.api-key:}") String key,
-                                  @Value("${app.gemini.timeout-ms:20000}") int timeout) {
+    Client productChatGeminiClient(@Value("${app.gemini.api-key}") String key,
+            @Value("${app.gemini.timeout-ms:20000}") int timeout) {
         return Client.builder().apiKey(key.trim()).vertexAI(false)
                 .httpOptions(HttpOptions.builder().timeout(timeout)
-                        .retryOptions(HttpRetryOptions.builder().attempts(1).build()).build()).build();
+                        .retryOptions(HttpRetryOptions.builder().attempts(1).build()).build())
+                .build();
     }
 
     @Bean
     ChatClient productChatClient(Client productChatGeminiClient,
-                                @Value("${app.gemini.model:gemini-2.5-flash}") String model) {
+            @Value("${app.gemini.model}") String model) {
         var options = GoogleGenAiChatOptions.builder().model(model).temperature(0.2)
                 .maxOutputTokens(2048).responseMimeType("application/json").build();
         var chatModel = GoogleGenAiChatModel.builder().genAiClient(productChatGeminiClient).options(options)
