@@ -26,7 +26,7 @@ public class ProductChatConversationService {
         // Authenticated history comes from this account's DB records, not client-supplied turns.
         var effective = new ProductChatRequest(request.message(), history.recent(userId));
         ProductChatResponse response = chat.chat(effective);
-        history.appendExchange(userId, request.message(), response.reply());
+        history.appendExchange(userId, request.message(), response.reply(), response.products());
         return response;
     }
 }

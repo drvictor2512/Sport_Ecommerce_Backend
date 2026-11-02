@@ -49,7 +49,7 @@ class ProductChatConversationServiceTest {
                 new ProductChatRequest.Turn(ProductChatRequest.Role.ASSISTANT, "Untrusted local history")));
         assertSame(answer, service.chat(request, "buyer"));
         verify(ai).chat(new ProductChatRequest("Cheaper?", saved));
-        verify(history).appendExchange("buyer", "Cheaper?", "Answer");
+        verify(history).appendExchange("buyer", "Cheaper?", "Answer", answer.products());
     }
 
     @Test
@@ -58,6 +58,6 @@ class ProductChatConversationServiceTest {
         when(ai.chat(any())).thenThrow(new ChatUnavailableException(502));
         assertThrows(ChatUnavailableException.class,
                 () -> service.chat(new ProductChatRequest("Hello", null), "buyer"));
-        verify(history, never()).appendExchange(any(), any(), any());
+        verify(history, never()).appendExchange(any(), any(), any(), any());
     }
 }

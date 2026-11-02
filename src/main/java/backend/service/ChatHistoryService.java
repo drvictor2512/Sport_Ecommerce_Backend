@@ -53,6 +53,10 @@ public class ChatHistoryService {
     }
 
     public void appendExchange(String userId, String question, String reply) {
+        appendExchange(userId, question, reply, List.of());
+    }
+
+    public void appendExchange(String userId, String question, String reply, List<ProductChatResponse.Suggestion> products) {
         ActorValidation.requireActor(userId);
         LocalDateTime time = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         String turnId = UUID.randomUUID().toString();
@@ -60,7 +64,10 @@ public class ChatHistoryService {
         AiChatHistory user = AiChatHistory.builder().id(turnId + "-0").userId(userId)
                 .sender("USER").message(question).createdAt(time).build();
         AiChatHistory assistant = AiChatHistory.builder().id(turnId + "-1").userId(userId)
-                .sender("ASSISTANT").message(reply).createdAt(time).build();
+                .sender("ASSISTANT").message(reply).createdAt(time)
+                .products(products == null ? List.of() : products.stream().map(p -> new AiChatHistory.SuggestedProduct(
+                        p.id(), p.name(), p.brand(), p.price(), p.stockQuantity(),
+                        p.imageUrls() == null ? List.of() : List.copyOf(p.imageUrls()), p.reason())).toList()).build();
         // Both messages commit together; no provider call is made inside this transaction.
         transactions.execute(ops -> {
             ops.insert(user);

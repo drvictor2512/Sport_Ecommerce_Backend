@@ -27,7 +27,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 @Service
 public class ReviewService {
@@ -70,12 +70,12 @@ public class ReviewService {
                 .status(ReviewStatus.VISIBLE).createdAt(now).updatedAt(now).build();
         // Always insert: the existing unique _id also covers hidden/deleted tombstones.
         // Never upsert/recreate.
-        return ReviewDTO.from(mongo.insert(review));
+        return toDto(mongo.insert(review));
     }
 
     public ReviewDTO getMine(String actor, String id) {
         requireActor(actor);
-        return ReviewDTO.from(load(id, actor));
+        return toDto(load(id, actor));
     }
 
     public PageResponse<ReviewDTO> mine(String actor, ReviewSearchRequest request) {
@@ -123,7 +123,7 @@ public class ReviewService {
         if (current.getDeletedAt() != null)
             throw conflict("Review đã xóa; không thể ẩn");
         if (current.getStatus() == ReviewStatus.HIDDEN)
-            return ReviewDTO.from(current); // Preserve moderation metadata on replay.
+            return toDto(current); // Preserve moderation metadata on replay.
         requireVersion(current, request.version());
         return moderate(current, actor, request.reason().trim(), false);
     }
@@ -135,7 +135,7 @@ public class ReviewService {
         if (current.getDeletedAt() != null)
             throw conflict("Review đã xóa; không thể hiện lại");
         if (current.getStatus() == ReviewStatus.VISIBLE)
-            return ReviewDTO.from(current);
+            return toDto(current);
         requireVersion(current, request.version());
         return moderate(current, actor, request.reason().trim(), true);
     }
@@ -150,7 +150,7 @@ public class ReviewService {
                 fields.set("lastHiddenAt", time).set("lastHiddenBy", actor).set("hideReason", reason);
             Review saved = change(ops, current, fields);
 
-            return ReviewDTO.from(saved);
+            return toDto(saved);
         });
     }
 
@@ -158,8 +158,8 @@ public class ReviewService {
         validate(request);
         requirePublicProduct(productId);
         return page(publicFilter(productId), request,
-                r -> new PublicReviewDTO(r.getId(), r.getRating(), r.getComment(), true, r.getCreatedAt(),
-                        r.getUpdatedAt()));
+                (r, name) -> new PublicReviewDTO(r.getId(), r.getRating(), r.getComment(), true, r.getCreatedAt(),
+                        r.getUpdatedAt(), name));
     }
 
     public ReviewSummaryDTO summary(String productId) {
@@ -182,7 +182,7 @@ public class ReviewService {
     }
 
     private ReviewDTO change(Review current, Update fields) {
-        return ReviewDTO.from(change(mongo, current, fields));
+        return toDto(change(mongo, current, fields));
     }
 
     private Review change(MongoOperations ops, Review current, Update fields) {
@@ -210,13 +210,35 @@ public class ReviewService {
         return review;
     }
 
-    private <T> PageResponse<T> page(Criteria filter, ReviewSearchRequest request, Function<Review, T> convert) {
+    private <T> PageResponse<T> page(Criteria filter, ReviewSearchRequest request, BiFunction<Review, String, T> convert) {
         if (request.getRating() != null)
             filter.and("rating").is(request.getRating());
         var pageable = request.pageable();
         long total = mongo.count(query(filter), Review.class);
-        List<T> content = mongo.find(query(filter).with(pageable), Review.class).stream().map(convert).toList();
+        List<Review> reviews = mongo.find(query(filter).with(pageable), Review.class);
+        Set<String> userIds = new HashSet<>();
+        reviews.forEach(review -> { if (review.getUserId() != null) userIds.add(review.getUserId()); });
+        Map<String, String> names = new HashMap<>();
+        if (!userIds.isEmpty()) {
+            Query users = query(Criteria.where("id").in(userIds));
+            users.fields().include("fullName");
+            mongo.find(users, User.class).forEach(user -> names.put(user.getId(), displayName(user)));
+        }
+        List<T> content = reviews.stream().map(review -> convert.apply(review,
+                names.getOrDefault(review.getUserId(), "Tài khoản không còn tồn tại"))).toList();
         return PageResponse.from(new PageImpl<>(content, pageable, total));
+    }
+
+    private ReviewDTO toDto(Review review) {
+        Query userQuery = query(Criteria.where("id").is(review.getUserId()));
+        userQuery.fields().include("fullName");
+        return ReviewDTO.from(review, displayName(mongo.findOne(userQuery, User.class)));
+    }
+
+    private String displayName(User user) {
+        if (user == null) return "Tài khoản không còn tồn tại";
+        return user.getFullName() == null || user.getFullName().isBlank()
+                ? "Người dùng chưa cập nhật tên" : user.getFullName().trim();
     }
 
     private void requirePublicProduct(String id) {

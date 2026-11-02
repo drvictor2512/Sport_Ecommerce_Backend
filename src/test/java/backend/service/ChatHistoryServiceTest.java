@@ -2,6 +2,8 @@ package backend.service;
 
 import backend.dto.chat.ChatHistoryRequest;
 import backend.dto.chat.ProductChatRequest;
+import backend.dto.chat.ProductChatResponse;
+import backend.dto.chat.ChatHistoryDTO;
 import backend.model.AiChatHistory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 
 import java.time.*;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Function;
 
@@ -50,6 +53,29 @@ class ChatHistoryServiceTest {
         assertEquals("Answer", answer.getMessage());
         assertEquals(LocalDateTime.ofInstant(NOW, ZoneOffset.UTC), question.getCreatedAt());
         assertTrue(question.getId().compareTo(answer.getId()) < 0);
+    }
+
+    @Test
+    void suggestionsSurviveSavingAndReloadingHistory() {
+        var product = new ProductChatResponse.Suggestion("ball", "Match ball", "Sport", new BigDecimal("250000"),
+                9, List.of("https://example.com/ball.jpg"), "Fits the requested budget");
+        service.appendExchange("buyer", "A ball over 200k?", "Here are the products", List.of(product));
+        var capture = ArgumentCaptor.forClass(AiChatHistory.class);
+        verify(writes, times(2)).insert(capture.capture());
+        var question = capture.getAllValues().getFirst();
+        var answer = capture.getAllValues().getLast();
+        when(mongo.count(any(Query.class), eq(AiChatHistory.class))).thenReturn(2L);
+        when(mongo.find(any(Query.class), eq(AiChatHistory.class))).thenReturn(List.of(answer, question));
+        var restored = service.list("buyer", new ChatHistoryRequest());
+        assertEquals(List.of(product), restored.content().getFirst().products());
+        assertTrue(restored.content().getLast().products().isEmpty());
+        assertEquals("buyer", answer.getUserId());
+    }
+
+    @Test
+    void oldTextOnlyHistoryRemainsReadable() {
+        var old = AiChatHistory.builder().id("old").sender("ASSISTANT").message("Old answer").build();
+        assertEquals(List.of(), ChatHistoryDTO.from(old).products());
     }
 
     @Test

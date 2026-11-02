@@ -8,6 +8,8 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
+import java.util.List;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -21,4 +23,9 @@ public class AiChatHistory {
     private String sender;
     private String message;
     private LocalDateTime createdAt;
+    private List<SuggestedProduct> products;
+
+    /** Catalog snapshot shown with this specific answer, preserved across history reloads. */
+    public record SuggestedProduct(String id, String name, String brand, BigDecimal price,
+                                   int stockQuantity, List<String> imageUrls, String reason) {}
 }
