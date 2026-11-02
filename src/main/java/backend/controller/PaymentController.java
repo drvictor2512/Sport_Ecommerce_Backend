@@ -45,5 +45,4 @@ public class PaymentController {
         boolean admin = auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success(payments.get(auth.getName(), id, admin), "Trạng thái thanh toán"));
     }
-
 }

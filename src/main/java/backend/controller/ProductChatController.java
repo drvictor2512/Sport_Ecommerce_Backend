@@ -33,6 +33,7 @@ public class ProductChatController {
     }
 
     @PostMapping("/messages")
+    @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Hỏi và nhận gợi ý sản phẩm", description = "Câu hỏi tối đa 1000 ký tự; history tùy chọn, tối đa 8 lượt USER/ASSISTANT, mỗi lượt 4000 ký tự. "
             + "Guest không gửi Authorization: frontend tự lưu local và gửi các lượt gần nhất qua history. "
             + "User/Admin gửi JWT: backend lấy 8 tin gần nhất của tài khoản từ MongoDB, bỏ qua history do client gửi, rồi lưu câu hỏi và câu trả lời khi thành công. "

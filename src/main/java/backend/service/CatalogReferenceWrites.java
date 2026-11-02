@@ -52,7 +52,6 @@ public class CatalogReferenceWrites {
             if (ops.updateFirst(Query.query(Criteria.where("id").is(parent.getId()).and("version").is(parent.getVersion())),
                     new Update().inc("version", 1), Category.class).getMatchedCount() != 1) throw stale();
             Product saved = creating ? ops.insert(product) : ops.save(product);
-
             return saved;
         });
     }

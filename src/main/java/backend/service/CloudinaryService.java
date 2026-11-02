@@ -42,6 +42,19 @@ public class CloudinaryService {
         return publicId != null && publicId.matches("WWWJAVA/managed/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     }
 
+    public void destroyManagedImage(String publicId) {
+        if (!isManagedId(publicId)) throw new IllegalArgumentException("Only managed image identifiers can be deleted");
+        try {
+            Map<?, ?> result = cloudinary.uploader().destroy(publicId, options());
+            Object outcome = result == null ? null : result.get("result");
+            if (!"ok".equals(outcome) && !"not found".equals(outcome)) throw new MediaDeliveryException();
+        } catch (IOException | RuntimeException e) {
+            if (e instanceof IllegalArgumentException illegal) throw illegal;
+            if (e instanceof MediaDeliveryException media) throw media;
+            throw new MediaDeliveryException();
+        }
+    }
+
     private Map<String, Object> options() {
         Map<String, Object> result = new HashMap<>();
         result.put("resource_type", "image"); result.put("connect_timeout", connectTimeout);

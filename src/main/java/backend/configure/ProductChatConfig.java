@@ -16,7 +16,7 @@ import org.springframework.util.StringUtils;
 @Conditional(ProductChatConfig.HasGeminiKey.class)
 public class ProductChatConfig {
     @Bean(destroyMethod = "close")
-    Client productChatGeminiClient(@Value("${app.gemini.api-key}") String key,
+    Client productChatGeminiClient(@Value("${app.gemini.api-key:}") String key,
             @Value("${app.gemini.timeout-ms:20000}") int timeout) {
         return Client.builder().apiKey(key.trim()).vertexAI(false)
                 .httpOptions(HttpOptions.builder().timeout(timeout)

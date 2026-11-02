@@ -149,7 +149,6 @@ public class ReviewService {
             else
                 fields.set("lastHiddenAt", time).set("lastHiddenBy", actor).set("hideReason", reason);
             Review saved = change(ops, current, fields);
-
             return toDto(saved);
         });
     }

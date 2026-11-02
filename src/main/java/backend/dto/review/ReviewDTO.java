@@ -9,6 +9,13 @@ public record ReviewDTO(String id, String orderId, String productId, String user
         ReviewStatus status, Long version, Instant createdAt, Instant updatedAt,
         Instant deletedAt, String deletedBy, Instant lastHiddenAt, String lastHiddenBy, String hideReason,
         Instant lastUnhiddenAt, String lastUnhiddenBy, String unhideReason, String authorName) {
+    public ReviewDTO(String id, String orderId, String productId, String userId, int rating, String comment,
+            ReviewStatus status, Long version, Instant createdAt, Instant updatedAt,
+            Instant deletedAt, String deletedBy, Instant lastHiddenAt, String lastHiddenBy, String hideReason,
+            Instant lastUnhiddenAt, String lastUnhiddenBy, String unhideReason) {
+        this(id, orderId, productId, userId, rating, comment, status, version, createdAt, updatedAt,
+                deletedAt, deletedBy, lastHiddenAt, lastHiddenBy, hideReason, lastUnhiddenAt, lastUnhiddenBy, unhideReason, null);
+    }
     public static ReviewDTO from(Review r) {
         return from(r, null);
     }

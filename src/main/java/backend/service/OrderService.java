@@ -222,7 +222,6 @@ public class OrderService {
                                     : target == OrderStatus.CANCELLED ? PaymentStatus.CANCELLED : PaymentStatus.UNPAID), Order.class).getMatchedCount());
             if (target == OrderStatus.CANCELLED) restore(ops, order, now);
             Order saved = Objects.requireNonNull(find(ops, id));
-
             return OrderDTO.from(saved);
         });
     }

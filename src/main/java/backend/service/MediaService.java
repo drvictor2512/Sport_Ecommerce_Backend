@@ -10,9 +10,18 @@ import java.util.*;
 public class MediaService {
     private final ImageContentValidator validator;
     private final CloudinaryService cloudinary;
+    private final MediaCleanupService cleanup;
 
     public MediaService(ImageContentValidator validator, CloudinaryService cloudinary) {
-        this.validator = validator; this.cloudinary = cloudinary;
+        this(validator, cloudinary, null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public MediaService(ImageContentValidator validator, CloudinaryService cloudinary, MediaCleanupService cleanup) {
+        this.validator = validator; this.cloudinary = cloudinary; this.cleanup = cleanup;
+    }
+
+    public void queue(Collection<String> publicIds, String reason) {
+        if (cleanup != null) cleanup.queue(publicIds, reason);
     }
 
     public List<UploadedImage> uploadImages(List<MultipartFile> files) {
@@ -20,9 +29,16 @@ public class MediaService {
         // Validate all files before the first remote upload.
         var validated = files.stream().map(validator::validate).toList();
         List<UploadedImage> result = new ArrayList<>();
-        for (var image : validated) {
-            String id = CloudinaryService.MANAGED_PREFIX + UUID.randomUUID();
-            result.add(cloudinary.upload(image, id));
+        List<String> attemptedIds = new ArrayList<>();
+        try {
+            for (var image : validated) {
+                String id = CloudinaryService.MANAGED_PREFIX + UUID.randomUUID();
+                attemptedIds.add(id);
+                result.add(cloudinary.upload(image, id));
+            }
+        } catch (RuntimeException failure) {
+            if (cleanup != null && !attemptedIds.isEmpty()) cleanup.queue(attemptedIds, "UPLOAD_ROLLBACK");
+            throw failure;
         }
         return List.copyOf(result);
     }

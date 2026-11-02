@@ -48,6 +48,7 @@ public class ProductService {
         if (!subCategoryExists(subCategoryId)) {
             throw new IllegalArgumentException("Danh mục con không tồn tại");
         }
+
         var uploaded = mediaService.uploadImages(request.getImages());
         List<String> imageUrls = uploaded.stream().map(CloudinaryService.UploadedImage::url).toList();
         List<String> publicIds = uploaded.stream().map(CloudinaryService.UploadedImage::publicId).toList();
@@ -123,6 +124,7 @@ public class ProductService {
         product.setStockQuantity(request.getStockQuantity());
         product.setStatus(request.getStatus());
 
+        List<String> previousImagePublicIds = product.getImagePublicIds() == null ? List.of() : List.copyOf(product.getImagePublicIds());
         if (request.getImages() != null && !request.getImages().isEmpty()) {
             var uploaded = mediaService.uploadImages(request.getImages());
             List<String> newPublicIds = uploaded.stream().map(CloudinaryService.UploadedImage::publicId).toList();
@@ -130,7 +132,20 @@ public class ProductService {
             product.setImagePublicIds(newPublicIds);
         }
         product.setUpdatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC));
-        Product savedProduct = referenceWrites.saveProduct(product, false, actor);
+        List<String> replacedPublicIds = request.getImages() != null && !request.getImages().isEmpty()
+                ? previousImagePublicIds : List.of();
+        Product savedProduct;
+        try {
+            savedProduct = referenceWrites.saveProduct(product, false, actor);
+        } catch (org.springframework.dao.DataAccessResourceFailureException unresolved) {
+            // The commit outcome is unknown; deleting either old or new media could break a committed product.
+            throw unresolved;
+        } catch (RuntimeException definiteFailure) {
+            if (!replacedPublicIds.isEmpty() && product.getImagePublicIds() != null)
+                mediaService.queue(product.getImagePublicIds(), "PRODUCT_SAVE_FAILED");
+            throw definiteFailure;
+        }
+        if (!replacedPublicIds.isEmpty()) mediaService.queue(replacedPublicIds, "PRODUCT_IMAGES_REPLACED");
         return convertToDTO(savedProduct);
     }
 
