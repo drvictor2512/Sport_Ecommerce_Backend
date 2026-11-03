@@ -21,11 +21,11 @@ import static org.mockito.Mockito.*;
 
 class ProductChatAiTest {
     @Test
-    void springAiConvertsProviderJsonToSearchPlanAndAnswer() {
+    void springAiConvertsProviderJsonToSemanticIntentAndAnswer() {
         ChatModel model = mock(ChatModel.class);
         when(model.getOptions()).thenReturn(org.springframework.ai.chat.prompt.ChatOptions.builder().build());
         when(model.call(any(Prompt.class))).thenReturn(response("""
-                {"productSearch":true,"keywords":["running"],"brand":"Nike",
+                {"productSearch":true,"semanticQuery":"Nike running shoes for daily exercise under one million","brand":"Nike",
                 "subCategoryIds":[],"minPrice":null,"maxPrice":1000000}
                 """), response("""
                 {"reply":"A suitable shoe","recommendations":[{"productId":"p1","reason":"Within budget"}]}
@@ -34,7 +34,9 @@ class ProductChatAiTest {
         factory.addBean("productChatClient", ChatClient.create(model));
         var ai = new ProductChatAi(factory.getBeanProvider(ChatClient.class), JsonMapper.builder().build());
         var request = new ProductChatRequest("Nike running under 1 million", null);
-        assertEquals(new BigDecimal("1000000"), ai.plan(request, List.of()).maxPrice());
+        var intent = ai.interpretIntent(request, List.of());
+        assertEquals(new BigDecimal("1000000"), intent.maxPrice());
+        assertEquals("Nike running shoes for daily exercise under one million", intent.semanticQuery());
         var answer = ai.answer(request, List.of(new ProductChatCatalog.Candidate("p1", "Running shoe", "Nike",
                 new BigDecimal("800000"), 2, "Shoes", "Running", "For running")));
         assertEquals("p1", answer.recommendations().getFirst().productId());
@@ -50,7 +52,7 @@ class ProductChatAiTest {
         factory.addBean("productChatClient", ChatClient.create(model));
         var ai = new ProductChatAi(factory.getBeanProvider(ChatClient.class), JsonMapper.builder().build());
         var error = assertThrows(ChatUnavailableException.class,
-                () -> ai.plan(new ProductChatRequest("hello", null), List.of()));
+                () -> ai.interpretIntent(new ProductChatRequest("hello", null), List.of()));
         assertEquals(502, error.getStatus());
         assertFalse(error.getMessage().contains("secret"));
         assertNull(error.getCause());

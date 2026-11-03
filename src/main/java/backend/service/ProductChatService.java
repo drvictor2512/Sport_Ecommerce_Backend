@@ -33,18 +33,20 @@ public class ProductChatService {
         if (!inFlight.tryAcquire()) throw new ChatUnavailableException(503);
         try {
             var categories = catalog.categories();
-            var plan = ai.plan(request, categories);
-            requireValid(plan);
-            if (plan.minPrice() != null && plan.maxPrice() != null
-                    && plan.minPrice().compareTo(plan.maxPrice()) > 0)
+            var intent = ai.interpretIntent(request, categories);
+            requireValid(intent);
+            if (intent.productSearch() && (intent.semanticQuery() == null || intent.semanticQuery().isBlank()))
+                throw new ChatUnavailableException(502);
+            if (intent.minPrice() != null && intent.maxPrice() != null
+                    && intent.minPrice().compareTo(intent.maxPrice()) > 0)
                 return new ProductChatResponse("Khoảng giá chưa hợp lệ. Bạn muốn tìm trong khoảng bao nhiêu đồng?", List.of());
             Set<String> knownCategories = new HashSet<>();
             categories.forEach(c -> knownCategories.add(c.subCategoryId()));
-            if (plan.subCategoryIds() != null && !knownCategories.containsAll(plan.subCategoryIds()))
+            if (intent.subCategoryIds() != null && !knownCategories.containsAll(intent.subCategoryIds()))
                 throw new ChatUnavailableException(502);
 
-            List<Product> candidates = plan.productSearch() ? catalog.search(plan, null) : List.of();
-            if (plan.productSearch() && candidates.isEmpty())
+            List<Product> candidates = intent.productSearch() ? catalog.search(intent) : List.of();
+            if (intent.productSearch() && candidates.isEmpty())
                 return new ProductChatResponse("Hiện chưa tìm thấy sản phẩm đang bán, còn hàng phù hợp với tiêu chí này. "
                         + "Bạn muốn đổi mức giá, thương hiệu hoặc loại sản phẩm không?", List.of());
 
@@ -61,7 +63,7 @@ public class ProductChatService {
 
             // Recheck visibility, price, and stock after the provider request; catalog data may have changed.
             Map<String, Product> current = new HashMap<>();
-            catalog.search(plan, choices.keySet()).forEach(p -> current.put(p.getId(), p));
+            catalog.findEligibleByIds(intent, choices.keySet()).forEach(p -> current.put(p.getId(), p));
             if (!current.keySet().containsAll(choices.keySet())
                     || candidates.stream().filter(p -> choices.containsKey(p.getId()))
                     .anyMatch(p -> changed(p, current.get(p.getId()))))

@@ -40,6 +40,7 @@ public class ProductService {
     @Autowired
     private CatalogReferenceWrites referenceWrites;
     @Autowired private AdminWrites adminWrites;
+    @Autowired private ProductEmbeddingService embeddings;
 
     public ProductDTO createProduct(ProductRequest request, String actor) {
         requireActor(actor);
@@ -67,7 +68,9 @@ public class ProductService {
                 .updatedAt(LocalDateTime.now(java.time.ZoneOffset.UTC))
                 .build();
 
-        return convertToDTO(referenceWrites.saveProduct(product, false, actor));
+        Product saved = referenceWrites.saveProduct(product, false, actor);
+        embeddings.synchronizeSafely(saved);
+        return convertToDTO(saved);
     }
 
 
@@ -116,6 +119,13 @@ public class ProductService {
             throw new IllegalArgumentException("Danh mục con không tồn tại");
         }
 
+        boolean embeddingChanged = !java.util.Objects.equals(product.getSubCategoryId(), subCategoryId)
+                || !java.util.Objects.equals(product.getName(), request.getName().trim())
+                || !java.util.Objects.equals(product.getDescription(), request.getDescription())
+                || !java.util.Objects.equals(product.getBrand(), trimToNull(request.getBrand()));
+        if (embeddingChanged) {
+            product.setEmbedding(null); product.setEmbeddingContentHash(null); product.setEmbeddingModel(null);
+        }
         product.setSubCategoryId(subCategoryId);
         product.setName(request.getName().trim());
         product.setDescription(request.getDescription());
@@ -146,6 +156,7 @@ public class ProductService {
             throw definiteFailure;
         }
         if (!replacedPublicIds.isEmpty()) mediaService.queue(replacedPublicIds, "PRODUCT_IMAGES_REPLACED");
+        if (embeddingChanged) embeddings.synchronizeSafely(savedProduct);
         return convertToDTO(savedProduct);
     }
 

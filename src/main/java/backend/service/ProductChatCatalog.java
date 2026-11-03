@@ -3,8 +3,14 @@ package backend.service;
 import backend.model.Category;
 import backend.model.Product;
 import backend.model.ProductStatus;
+import backend.exception.ChatUnavailableException;
+import backend.configure.ProductSearchProperties;
+import org.bson.Document;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.aggregation.*;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Component;
@@ -21,8 +27,13 @@ public class ProductChatCatalog {
                             String category, String subCategory, String description) {}
 
     private final MongoTemplate mongo;
+    private final ProductEmbeddingService embeddings;
+    private final ProductSearchProperties settings;
+    private static final Logger log = LoggerFactory.getLogger(ProductChatCatalog.class);
 
-    public ProductChatCatalog(MongoTemplate mongo) { this.mongo = mongo; }
+    public ProductChatCatalog(MongoTemplate mongo, ProductEmbeddingService embeddings, ProductSearchProperties settings) {
+        this.mongo = mongo; this.embeddings = embeddings; this.settings = settings;
+    }
 
     public List<CategoryOption> categories() {
         Query query = new Query().limit(100).with(Sort.by("id")).maxTime(Duration.ofSeconds(3));
@@ -35,37 +46,64 @@ public class ProductChatCatalog {
                 .limit(300).toList();
     }
 
-    public List<Product> search(ProductChatAi.SearchPlan plan, Collection<String> ids) {
-        Query query = query(plan, ids);
-        query.fields().include("name").include("brand").include("price").include("stockQuantity")
-                .include("description").include("subCategoryId").include("imageUrls").include("status");
+    /** Only searches semantically. Provider/index failures are service errors, never a different search mode. */
+    public List<Product> search(ProductChatAi.SearchIntent intent) {
+        if (!settings.isEnabled()) throw new ChatUnavailableException(503);
+        try {
+            if (intent.semanticQuery() == null || intent.semanticQuery().isBlank())
+                throw new IllegalArgumentException("A semantic query is required");
+            List<Double> vector = embeddings.embed(intent.semanticQuery());
+            var pipeline = Aggregation.newAggregation(Product.class,
+                    context -> new Document("$vectorSearch", new Document("index", settings.getIndexName())
+                            .append("path", "embedding").append("queryVector", vector)
+                            .append("numCandidates", 2000).append("limit", 100)),
+                    Aggregation.project("id"))
+                    .withOptions(AggregationOptions.builder().maxTime(Duration.ofSeconds(3)).build());
+            List<String> rankedIds = mongo.aggregate(pipeline, Product.class).getMappedResults().stream()
+                    .map(Product::getId).filter(Objects::nonNull).distinct().toList();
+            if (rankedIds.isEmpty()) return List.of();
+            // Business filters run against fresh documents. The existing vector-only index is unchanged.
+            Map<String, Product> current = new HashMap<>();
+            findEligibleByIds(intent, rankedIds).forEach(p -> current.put(p.getId(), p));
+            List<Product> result = rankedIds.stream().map(current::get).filter(Objects::nonNull).limit(20).toList();
+            log.debug("Product search mode=vector returned={}", result.size());
+            return result;
+        } catch (RuntimeException failure) {
+            log.warn("Product vector search unavailable errorType={}", failure.getClass().getSimpleName());
+            throw new ChatUnavailableException(503);
+        }
+    }
+
+    /** Refresh only the supplied vector-result IDs, including the final check after Gemini answers. */
+    public List<Product> findEligibleByIds(ProductChatAi.SearchIntent intent, Collection<String> ids) {
+        if (ids == null || ids.isEmpty()) return List.of();
+        if (ids.size() > 100 || ids.stream().anyMatch(id -> id == null || id.isBlank()))
+            throw new IllegalArgumentException("Invalid vector result IDs");
+        Query query = eligibleQuery(intent, ids).limit(100).maxTime(Duration.ofSeconds(3));
+        project(query);
         return mongo.find(query, Product.class);
     }
 
-    // AI supplies values only. It cannot supply Mongo operators, arbitrary regex, sort, or visibility rules.
-    Query query(ProductChatAi.SearchPlan plan, Collection<String> ids) {
+    private void project(Query query) {
+        query.fields().include("name").include("brand").include("price").include("stockQuantity")
+                .include("description").include("subCategoryId").include("imageUrls").include("status");
+    }
+
+    // Intent contains filter values only, never Mongo operators or arbitrary regular expressions.
+    Query eligibleQuery(ProductChatAi.SearchIntent intent, Collection<String> ids) {
+        if (ids == null || ids.isEmpty()) throw new IllegalArgumentException("Vector result IDs are required");
         Criteria visible = Criteria.where("status").is(ProductStatus.ACTIVE).and("deletedAt").is(null)
                 .and("stockQuantity").gt(0);
-        BigDecimal minimum = plan.minPrice() == null ? BigDecimal.ZERO : plan.minPrice();
+        BigDecimal minimum = intent.minPrice() == null ? BigDecimal.ZERO : intent.minPrice();
         Criteria price = Criteria.where("price").gte(minimum);
-        if (plan.maxPrice() != null) price.lte(plan.maxPrice());
+        if (intent.maxPrice() != null) price.lte(intent.maxPrice());
         Query query = Query.query(visible).addCriteria(price);
-        if (ids != null) query.addCriteria(Criteria.where("id").in(ids));
-        if (plan.brand() != null && !plan.brand().isBlank())
-            query.addCriteria(Criteria.where("brand").regex("^" + Pattern.quote(plan.brand().trim()) + "$", "i"));
-        if (plan.subCategoryIds() != null && !plan.subCategoryIds().isEmpty())
-            query.addCriteria(Criteria.where("subCategoryId").in(plan.subCategoryIds()));
-        if (plan.keywords() != null && !plan.keywords().isEmpty()) {
-            List<Criteria> terms = new ArrayList<>();
-            for (String word : plan.keywords()) {
-                String literal = Pattern.quote(word.trim());
-                terms.add(Criteria.where("name").regex(literal, "i"));
-                terms.add(Criteria.where("description").regex(literal, "i"));
-            }
-            query.addCriteria(new Criteria().orOperator(terms));
-        }
-        return query.with(Sort.by("price").ascending().and(Sort.by("id"))).limit(20)
-                .maxTime(Duration.ofSeconds(3));
+        query.addCriteria(Criteria.where("id").in(ids));
+        if (intent.brand() != null && !intent.brand().isBlank())
+            query.addCriteria(Criteria.where("brand").regex("^" + Pattern.quote(intent.brand().trim()) + "$", "i"));
+        if (intent.subCategoryIds() != null && !intent.subCategoryIds().isEmpty())
+            query.addCriteria(Criteria.where("subCategoryId").in(intent.subCategoryIds()));
+        return query;
     }
 
     public List<Candidate> context(List<Product> products, List<CategoryOption> categories) {

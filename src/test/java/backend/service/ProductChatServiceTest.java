@@ -20,7 +20,7 @@ class ProductChatServiceTest {
     private ProductChatCatalog catalog;
     private ProductChatService service;
     private final ProductChatRequest request = new ProductChatRequest("Giay chay bo duoi 1 trieu", List.of());
-    private ProductChatAi.SearchPlan plan;
+    private ProductChatAi.SearchIntent intent;
     private Product product;
 
     @BeforeAll
@@ -34,13 +34,13 @@ class ProductChatServiceTest {
         ai = mock(ProductChatAi.class);
         catalog = mock(ProductChatCatalog.class);
         service = new ProductChatService(ai, catalog, validation.getValidator());
-        plan = new ProductChatAi.SearchPlan(true, List.of(), null, List.of("running"), null, new BigDecimal("1000000"));
+        intent = new ProductChatAi.SearchIntent(true, "Running shoes under one million", null, List.of("running"), null, new BigDecimal("1000000"));
         product = Product.builder().id("p1").name("Running shoe").brand("Brand")
                 .price(new BigDecimal("800000")).stockQuantity(3).imageUrls(List.of("https://example.com/shoe.jpg")).build();
         when(catalog.categories()).thenReturn(List.of(new ProductChatCatalog.CategoryOption("Shoes", "running", "Running")));
-        when(ai.plan(any(), anyList())).thenReturn(plan);
-        when(catalog.search(eq(plan), isNull())).thenReturn(List.of(product));
-        when(catalog.search(eq(plan), notNull())).thenReturn(List.of(product));
+        when(ai.interpretIntent(any(), anyList())).thenReturn(intent);
+        when(catalog.search(eq(intent))).thenReturn(List.of(product));
+        when(catalog.findEligibleByIds(eq(intent), notNull())).thenReturn(List.of(product));
         when(ai.answer(any(), anyList())).thenReturn(new ProductChatAi.Answer("Suitable shoe",
                 List.of(new ProductChatAi.Choice("p1", "Within budget"))));
     }
@@ -54,7 +54,7 @@ class ProductChatServiceTest {
         assertEquals(1, response.products().size());
         assertEquals(product.getPrice(), response.products().getFirst().price());
         assertEquals(product.getImageUrls(), response.products().getFirst().imageUrls());
-        verify(ai).plan(eq(followup), anyList());
+        verify(ai).interpretIntent(eq(followup), anyList());
         verify(ai).answer(eq(followup), anyList());
     }
 
@@ -63,19 +63,19 @@ class ProductChatServiceTest {
         when(ai.answer(any(), anyList())).thenReturn(new ProductChatAi.Answer("Invented product",
                 List.of(new ProductChatAi.Choice("hidden-or-invented", "Cheap"))));
         assertEquals(502, assertThrows(ChatUnavailableException.class, () -> service.chat(request)).getStatus());
-        verify(catalog, never()).search(eq(plan), notNull());
+        verify(catalog, never()).findEligibleByIds(eq(intent), notNull());
     }
 
     @Test
     void noMatchesDoesNotAskAiToInventSuggestions() {
-        when(catalog.search(plan, null)).thenReturn(List.of());
+        when(catalog.search(eq(intent))).thenReturn(List.of());
         assertTrue(service.chat(request).products().isEmpty());
         verify(ai, never()).answer(any(), anyList());
     }
 
     @Test
     void noLongerAvailableProductDoesNotReachResponse() {
-        when(catalog.search(eq(plan), notNull())).thenReturn(List.of());
+        when(catalog.findEligibleByIds(eq(intent), notNull())).thenReturn(List.of());
         var response = service.chat(request);
         assertTrue(response.products().isEmpty());
         assertNotEquals("Suitable shoe", response.reply());
@@ -86,7 +86,7 @@ class ProductChatServiceTest {
         Product changed = new Product();
         org.springframework.beans.BeanUtils.copyProperties(product, changed);
         changed.setPrice(new BigDecimal("900000"));
-        when(catalog.search(eq(plan), notNull())).thenReturn(List.of(changed));
+        when(catalog.findEligibleByIds(eq(intent), notNull())).thenReturn(List.of(changed));
         var response = service.chat(request);
         assertTrue(response.products().isEmpty());
         assertNotEquals("Suitable shoe", response.reply());
@@ -94,18 +94,20 @@ class ProductChatServiceTest {
 
     @Test
     void invalidModelFiltersFailClosed() {
-        when(ai.plan(any(), anyList())).thenReturn(new ProductChatAi.SearchPlan(true, List.of(), null,
+        when(ai.interpretIntent(any(), anyList())).thenReturn(new ProductChatAi.SearchIntent(true, "Running shoes under one million", null,
                 List.of("invented-category"), null, null));
         assertEquals(502, assertThrows(ChatUnavailableException.class, () -> service.chat(request)).getStatus());
-        verify(catalog, never()).search(any(), any());
+        verify(catalog, never()).search(any());
+        verify(catalog, never()).findEligibleByIds(any(), any());
     }
 
     @Test
     void reversedBudgetAsksForClarification() {
-        when(ai.plan(any(), anyList())).thenReturn(new ProductChatAi.SearchPlan(true, List.of(), null,
+        when(ai.interpretIntent(any(), anyList())).thenReturn(new ProductChatAi.SearchIntent(true, "Running shoes under one million", null,
                 List.of(), new BigDecimal("1000000"), new BigDecimal("500000")));
         assertTrue(service.chat(request).products().isEmpty());
-        verify(catalog, never()).search(any(), any());
+        verify(catalog, never()).search(any());
+        verify(catalog, never()).findEligibleByIds(any(), any());
     }
 
     @Test
@@ -123,5 +125,32 @@ class ProductChatServiceTest {
         doThrow(new ChatUnavailableException(503)).when(ai).requireReady();
         assertEquals(503, assertThrows(ChatUnavailableException.class, () -> service.chat(request)).getStatus());
         verifyNoInteractions(catalog);
+    }
+
+    @Test
+    void vectorFailureDoesNotGenerateAdviceOrReadOtherProducts() {
+        when(catalog.search(intent)).thenThrow(new ChatUnavailableException(503));
+        assertEquals(503, assertThrows(ChatUnavailableException.class, () -> service.chat(request)).getStatus());
+        verify(ai, never()).answer(any(), anyList());
+        verify(catalog, never()).findEligibleByIds(any(), any());
+    }
+
+    @Test
+    void greetingDoesNotRequireProductRetrieval() {
+        when(ai.interpretIntent(any(), anyList())).thenReturn(new ProductChatAi.SearchIntent(false, null, null, List.of(), null, null));
+        when(ai.answer(any(), anyList())).thenReturn(new ProductChatAi.Answer("How can I help you choose sports equipment?", List.of()));
+        assertTrue(service.chat(new ProductChatRequest("Hello", List.of())).products().isEmpty());
+        verify(catalog, never()).search(any());
+        verify(catalog, never()).findEligibleByIds(any(), any());
+    }
+
+    @Test
+    void missingSemanticQueryFailsBeforeAnyProductRetrieval() {
+        for (String query : Arrays.asList(null, " ")) {
+            when(ai.interpretIntent(any(), anyList())).thenReturn(new ProductChatAi.SearchIntent(true, query, null, List.of(), null, null));
+            assertEquals(502, assertThrows(ChatUnavailableException.class, () -> service.chat(request)).getStatus());
+        }
+        verify(catalog, never()).search(any());
+        verify(ai, never()).answer(any(), anyList());
     }
 }

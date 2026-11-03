@@ -30,6 +30,7 @@ import static org.mockito.Mockito.*;
 class ProductServiceTest {
     private static final LocalDateTime ORIGINAL_TIME = LocalDateTime.of(2026, 10, 1, 0, 0);
     private static final List<String> ORIGINAL_IMAGES = List.of("https://example.com/original.png");
+    @Mock private ProductEmbeddingService embeddings;
     @Mock private ProductRepository repository;
     @Mock private CategoryRepository categoryRepository;
     @Mock private MediaService cloudinaryService;
@@ -175,6 +176,34 @@ class ProductServiceTest {
         request.setStockQuantity(5);
         request.setStatus(ProductStatus.ACTIVE);
         return request;
+    }
+
+    @Test
+    void priceAndStockOnlyUpdateDoesNotRegenerateOrRemoveEmbedding() {
+        findProduct(); stubSave();
+        when(categoryRepository.existsBySubCategories_Id("tennis-id")).thenReturn(true);
+        product.setEmbedding(java.util.Collections.nCopies(3072, 0.01));
+        ProductRequest input = request("tennis-id");
+        input.setName(product.getName()); input.setDescription(product.getDescription()); input.setBrand(product.getBrand());
+        service.updateProduct(product.getId(), input, "admin");
+        verifyNoInteractions(embeddings);
+        assertEquals(3072, product.getEmbedding().size());
+    }
+
+    @Test
+    void descriptionChangeRemovesOldVectorBeforeSavingAndSynchronizesAfterCommit() {
+        findProduct(); stubSave();
+        when(categoryRepository.existsBySubCategories_Id("tennis-id")).thenReturn(true);
+        product.setEmbedding(java.util.Collections.nCopies(3072, 0.01));
+        when(embeddings.synchronizeSafely(any())).thenAnswer(call -> {
+            assertNull(((Product) call.getArgument(0)).getEmbedding());
+            return ProductEmbeddingService.Status.FAILED;
+        });
+        var result = service.updateProduct(product.getId(), request("tennis-id"), "admin");
+        assertEquals("Changed description", result.getDescription());
+        var ordered = inOrder(referenceWrites, embeddings);
+        ordered.verify(referenceWrites).saveProduct(any(), eq(false), eq("admin"));
+        ordered.verify(embeddings).synchronizeSafely(product);
     }
 
     private void findProduct() {

@@ -1,6 +1,7 @@
 package backend.service;
 
 import backend.model.ProductStatus;
+import backend.configure.ProductSearchProperties;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -10,16 +11,17 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.*;
 
 class ProductChatCatalogTest {
-    private final ProductChatCatalog catalog = new ProductChatCatalog(mock(MongoTemplate.class));
+    private final MongoTemplate mongo = mock(MongoTemplate.class);
+    private final ProductChatCatalog catalog = new ProductChatCatalog(mongo, mock(ProductEmbeddingService.class), new ProductSearchProperties());
 
     @Test
     void searchAlwaysConstrainsVisibilityStockBudgetAndBrand() {
-        var plan = new ProductChatAi.SearchPlan(true, List.of(".*"), "Nike|Other", List.of("running"),
+        var plan = new ProductChatAi.SearchIntent(true, "Shoes for daily running", "Nike|Other", List.of("running"),
                 new BigDecimal("100000"), new BigDecimal("900000"));
-        var query = catalog.query(plan, List.of("p1"));
+        var query = catalog.eligibleQuery(plan, List.of("p1"));
         Document filter = query.getQueryObject();
         assertEquals(ProductStatus.ACTIVE, filter.get("status"));
         assertTrue(filter.containsKey("deletedAt"));
@@ -32,15 +34,15 @@ class ProductChatCatalogTest {
         assertFalse(brand.matcher("Nike").matches());
         assertEquals(List.of("running"), ((Document) filter.get("subCategoryId")).get("$in"));
         assertEquals(List.of("p1"), ((Document) filter.get("id")).get("$in"));
-        assertEquals(20, query.getLimit());
+        assertFalse(filter.containsKey("$or"));
     }
 
     @Test
-    void unfilteredBrowsingStillHasVisibilityStockAndBoundedResults() {
-        var query = catalog.query(new ProductChatAi.SearchPlan(true, null, null, null, null, null), null);
-        assertEquals(ProductStatus.ACTIVE, query.getQueryObject().get("status"));
-        assertEquals(BigDecimal.ZERO, ((Document) query.getQueryObject().get("price")).get("$gte"));
-        assertEquals(20, query.getLimit());
-        assertEquals(new Document("price", 1).append("id", 1), query.getSortObject());
+    void freshProductLookupRequiresExplicitVectorResultIds() {
+        var intent = new ProductChatAi.SearchIntent(true, "Running shoes", null, null, null, null);
+        assertTrue(catalog.findEligibleByIds(intent, null).isEmpty());
+        assertTrue(catalog.findEligibleByIds(intent, List.of()).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> catalog.eligibleQuery(intent, null));
+        verifyNoInteractions(mongo);
     }
 }

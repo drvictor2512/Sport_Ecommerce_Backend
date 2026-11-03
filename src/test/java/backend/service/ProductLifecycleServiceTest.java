@@ -33,6 +33,7 @@ class ProductLifecycleServiceTest {
     private static final LocalDateTime ORIGINAL_TIME = LocalDateTime.of(2026, 10, 1, 0, 0);
     private static final List<String> IMAGES = List.of("https://example.com/original.png");
     private static final List<String> PUBLIC_IDS = List.of("WWWJAVA/managed/original");
+    @Mock private ProductEmbeddingService embeddings;
     @Mock ProductRepository products;
     @Mock CategoryRepository categories;
     @Mock MediaService media;

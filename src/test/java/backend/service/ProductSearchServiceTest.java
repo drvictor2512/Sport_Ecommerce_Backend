@@ -20,6 +20,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class ProductSearchServiceTest {
+    @Mock private ProductEmbeddingService embeddings;
     @Mock ProductRepository products;
     @Mock CategoryRepository categories;
     @Mock MediaService media;

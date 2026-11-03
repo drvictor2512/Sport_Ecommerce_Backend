@@ -27,6 +27,12 @@ public class Product {
     private String description;
     private String brand;
 
+    // Internal search metadata, never included in ProductDTO; no separate vector collection.
+    @lombok.ToString.Exclude
+    private List<Double> embedding;
+    private String embeddingContentHash;
+    private String embeddingModel;
+
     @org.springframework.data.mongodb.core.mapping.Field(targetType = org.springframework.data.mongodb.core.mapping.FieldType.DECIMAL128)
     private BigDecimal price;
     private int stockQuantity;
