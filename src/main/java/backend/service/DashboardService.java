@@ -95,7 +95,7 @@ public class DashboardService {
         return ops.aggregate(Aggregation.newAggregation(stages).withOptions(AggregationOptions.builder().maxTime(QUERY_TIMEOUT).build()),
                 Order.class, Document.class).getMappedResults();
     }
-    private Document scope() { return new Document("schemaVersion", 1).append("paymentMethod", "COD").append("currency", "VND"); }
+    private Document scope() { return new Document("schemaVersion", 1).append("currency", "VND"); }
     private Document completedScope() { return scope().append("status", "COMPLETED").append("paymentStatus", "PAID"); }
     private Document completionEvents() {
         return new Document("$filter", new Document("input", cond(new Document("$isArray", "$history"), "$history", List.of()))
@@ -133,7 +133,7 @@ public class DashboardService {
     private long count(Document row, String field) { return ((Number) row.get(field)).longValue(); }
     private BigDecimal money(Document row, String field) { return row.get(field, Decimal128.class).bigDecimalValue().setScale(0); }
     private ResourceConflictException invalidData() {
-        return new ResourceConflictException("Dữ liệu đơn COD cần đối soát thời điểm hoàn tất, trạng thái hoặc số tiền trước khi thống kê");
+        return new ResourceConflictException("Dữ liệu đơn hàng cần đối soát thời điểm hoàn tất, trạng thái hoặc số tiền trước khi thống kê");
     }
     private record Totals(long count, BigDecimal items, BigDecimal discount, BigDecimal shipping, BigDecimal collected) {
         private static final Totals ZERO = new Totals(0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);

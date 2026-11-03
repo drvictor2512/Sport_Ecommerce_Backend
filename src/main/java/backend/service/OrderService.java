@@ -199,11 +199,21 @@ public class OrderService {
                 throw conflict("Khách chỉ được hủy đơn PENDING");
             if (admin && target == order.getStatus()) return OrderDTO.from(order);
             if ("VNPAY".equals(order.getPaymentMethod())) {
-                if (target == OrderStatus.CANCELLED)
-                    throw conflict("Đơn VNPay chỉ hủy qua kết quả thanh toán đã xác minh; hoàn tiền chưa được hỗ trợ");
-                if (order.getPaymentStatus() != PaymentStatus.PAID)
-                    throw conflict("Chưa xác nhận thanh toán VNPay; không được xử lý giao hàng");
+                if (target == OrderStatus.CANCELLED) {
+                    // Admin luon duoc huy de xu ly thu cong (link het han / REQUIRES_RECONCILIATION).
+                    // User chi duoc huy khi payment PENDING va link da het han — VNPay khong the IPN duoc nua.
+                    if (!admin) {
+                        Payment payment = ops.findOne(Query.query(
+                                Criteria.where("orderId").is(order.getId()).and("schemaVersion").is(1)), Payment.class);
+                        if (payment == null || payment.getState() != OnlinePaymentState.PENDING
+                                || payment.getExpiresAt() == null || payment.getExpiresAt().isAfter(clock.instant()))
+                            throw conflict("Don VNPay chi duoc huy khi link thanh toan da het han va chua co ket qua xac nhan.");
+                    }
+                } else if (order.getPaymentStatus() != PaymentStatus.PAID) {
+                    throw conflict("Chua xac nhan thanh toan VNPay; khong duoc xu ly giao hang");
+                }
             }
+
             boolean allowed = switch (order.getStatus()) {
                 case PENDING -> target == OrderStatus.CONFIRMED || target == OrderStatus.CANCELLED;
                 case CONFIRMED -> target == OrderStatus.SHIPPING || target == OrderStatus.CANCELLED;
@@ -217,7 +227,9 @@ public class OrderService {
                     .and("status").is(order.getStatus()).and("schemaVersion").is(1)),
                     new Update().set("status", target).inc("version", 1).set("updatedAt", now)
                             .push("history", new OrderStatusEvent(target, actor, now))
-                            .set("paymentStatus", "VNPAY".equals(order.getPaymentMethod()) ? order.getPaymentStatus()
+                            .set("paymentStatus",
+                                    "VNPAY".equals(order.getPaymentMethod()) && target == OrderStatus.CANCELLED ? PaymentStatus.CANCELLED
+                                    : "VNPAY".equals(order.getPaymentMethod()) ? order.getPaymentStatus()
                                     : target == OrderStatus.COMPLETED ? PaymentStatus.PAID
                                     : target == OrderStatus.CANCELLED ? PaymentStatus.CANCELLED : PaymentStatus.UNPAID), Order.class).getMatchedCount());
             if (target == OrderStatus.CANCELLED) restore(ops, order, now);
