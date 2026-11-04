@@ -62,15 +62,17 @@ class ProductLifecycleServiceTest {
         verifyNoInteractions(products, categories, media);
     }
 
-    @Test
-    void deletionRetainsDocumentMetadataAndImagesAndDoesNotChangeBusinessStatus() {
+    @ParameterizedTest
+    @ValueSource(strings = {"ACTIVE", "OUT_OF_STOCK", "INACTIVE"})
+    void deletionRetainsDocumentMetadataAndImagesAndStopsSelling(String originalStatus) {
+        product.setStatus(ProductStatus.valueOf(originalStatus));
         findProduct();
         service.deleteProduct("product", "deleter");
         assertThat(product.getDeletedAt()).isEqualTo(product.getLastDeletedAt()).isNotNull();
         assertThat(product.getLastDeletedBy()).isEqualTo("deleter");
         assertThat(product.getUpdatedAt()).isEqualTo(product.getDeletedAt());
         assertPreserved();
-        assertThat(product.getStatus()).isEqualTo(ProductStatus.ACTIVE);
+        assertThat(product.getStatus()).isEqualTo(ProductStatus.INACTIVE);
         verify(products).save(product);
         verify(products, never()).delete(any(Product.class));
         verifyNoInteractions(categories, media);

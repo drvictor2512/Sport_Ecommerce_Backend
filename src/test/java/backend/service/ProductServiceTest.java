@@ -100,6 +100,7 @@ class ProductServiceTest {
 
         verify(repository).save(product);
         assertNotNull(product.getDeletedAt());
+        assertEquals(ProductStatus.INACTIVE, product.getStatus());
         assertEquals(product.getDeletedAt(), product.getLastDeletedAt());
         assertEquals("admin-id", product.getLastDeletedBy());
         assertEquals(ORIGINAL_IMAGES, product.getImageUrls());

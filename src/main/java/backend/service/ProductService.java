@@ -168,6 +168,7 @@ public class ProductService {
         if (product.getDeletedAt() != null) return;
         LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC);
         product.setDeletedAt(now);
+        product.setStatus(ProductStatus.INACTIVE);
         product.setLastDeletedAt(now);
         product.setLastDeletedBy(actorId);
         product.setUpdatedAt(now);
