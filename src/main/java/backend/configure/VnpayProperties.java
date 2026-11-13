@@ -16,7 +16,7 @@ public class VnpayProperties {
                            @Value("${app.vnpay.hash-secret:}") String secret,
                            @Value("${app.vnpay.payment-url:}") String paymentUrl,
                            @Value("${app.vnpay.return-url:}") String returnUrl,
-                           @Value("${app.vnpay.expiration-minutes:15}") int expirationMinutes) {
+                           @Value("${app.vnpay.expiration-minutes:10}") int expirationMinutes) {
         this.merchant = merchant.trim(); this.secret = secret; this.paymentUrl = paymentUrl.trim();
         this.returnUrl = returnUrl.trim(); this.expirationMinutes = expirationMinutes;
     }

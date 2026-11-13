@@ -53,6 +53,35 @@ class DashboardServiceTest {
     @Test void nullQueryIs400WithoutDatabaseAccess() {
         assertThatThrownBy(() -> dashboard.get(null)).isInstanceOf(IllegalArgumentException.class); verifyNoInteractions(transactions, ops);
     }
+    @Test void allTimeIncludesOrdersOlderThanOneYearAndDoesNotFilterDates() {
+        when(ops.aggregate(any(Aggregation.class), eq(Order.class), eq(Document.class)))
+                .thenReturn(new AggregationResults<>(List.of(new Document("statuses", List.of(new Document("_id", "PENDING").append("count", 1)))
+                        .append("days", List.of(new Document("_id", "2020-01-01").append("count", 1)))), new Document()))
+                .thenReturn(new AggregationResults<>(List.of(), new Document()));
+        var request = new DashboardRequest(); request.setAllTime(true);
+        var result = dashboard.get(request);
+        assertThat(result.createdOrderCount()).isEqualTo(1);
+        assertThat(result.from()).isEqualTo(LocalDate.of(2020, 1, 1));
+        assertThat(result.daily()).hasSize(1);
+        var pipelines = org.mockito.ArgumentCaptor.forClass(Aggregation.class);
+        verify(ops, times(2)).aggregate(pipelines.capture(), eq(Order.class), eq(Document.class));
+        for (var pipeline : pipelines.getAllValues()) {
+            var match = pipeline.toPipeline(Aggregation.DEFAULT_CONTEXT).getFirst().get("$match", Document.class);
+            assertThat(match).doesNotContainKeys("createdAt", "history");
+        }
+    }
+    @Test void allTimeEmptyDatabaseReturnsOneZeroDay() {
+        var request = new DashboardRequest(); request.setAllTime(true);
+        var result = dashboard.get(request);
+        assertThat(result.from()).isEqualTo(LocalDate.of(2026, 10, 5));
+        assertThat(result.daily()).hasSize(1);
+        assertThat(result.createdOrderCount()).isZero();
+    }
+    @Test void allTimeCannotBeCombinedWithDateFilters() {
+        var request = new DashboardRequest(); request.setAllTime(true); request.setFrom(LocalDate.of(2026, 1, 1));
+        assertThatThrownBy(() -> dashboard.get(request)).isInstanceOf(ConstraintViolationException.class);
+        verifyNoInteractions(transactions, ops);
+    }
     @Test void ambiguousOrMissingCompletionFailsClosedBeforeAggregation() {
         when(ops.exists(any(Query.class), eq(Order.class))).thenReturn(true);
         assertThatThrownBy(() -> dashboard.get(new DashboardRequest())).isInstanceOf(ResourceConflictException.class);

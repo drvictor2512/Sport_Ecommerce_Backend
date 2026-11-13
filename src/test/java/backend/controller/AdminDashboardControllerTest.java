@@ -43,6 +43,14 @@ class AdminDashboardControllerTest {
     @Test void defaultRangeCanBeRequestedWithoutDates() throws Exception {
         mvc.perform(get("/api/admin/dashboard").with(user("admin").roles("ADMIN"))).andExpect(status().isOk()); verify(dashboard).get(any());
     }
+    @Test void allTimeBindsAndRejectsConflictingDates() throws Exception {
+        mvc.perform(get("/api/admin/dashboard?allTime=true").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
+        verify(dashboard).get(argThat(request -> request.isAllTime() && request.getFrom() == null && request.getTo() == null));
+        clearInvocations(dashboard);
+        mvc.perform(get("/api/admin/dashboard?allTime=true&from=2026-01-01&to=2026-02-01")
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest());
+        verifyNoInteractions(dashboard);
+    }
     @Test void dataConflictAndDbFailureAreSafeResponses() throws Exception {
         when(dashboard.get(any())).thenThrow(new ResourceConflictException("Dữ liệu cần đối soát"));
         mvc.perform(get("/api/admin/dashboard").with(user("admin").roles("ADMIN"))).andExpect(status().isConflict());

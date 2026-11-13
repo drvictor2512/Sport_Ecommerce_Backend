@@ -52,6 +52,31 @@ public class PaymentService {
         return PaymentDTO.from(p, now());
     }
 
+    // The payment and order writes share a transaction with stock/coupon restoration.
+    // The version/state predicates serialize this worker with a concurrent VNPay IPN.
+    public boolean expirePending(String id) {
+        return transactions.execute(ops -> {
+            Payment payment = load(ops, id);
+            Instant at = now();
+            if (payment == null || payment.getState() != OnlinePaymentState.PENDING
+                    || payment.getExpiresAt() == null || payment.getExpiresAt().isAfter(at)) return false;
+            Order order = ops.findOne(Query.query(Criteria.where("id").is(payment.getOrderId())
+                    .and("schemaVersion").is(1)), Order.class);
+            if (order == null || !"VNPAY".equals(order.getPaymentMethod())
+                    || order.getStatus() != OrderStatus.PENDING || order.getPaymentStatus() != PaymentStatus.UNPAID
+                    || !Objects.equals(payment.getUserId(), order.getUserId())
+                    || !"VND".equals(payment.getCurrency()) || !"VND".equals(order.getCurrency())
+                    || order.getGrandTotal() == null || payment.getAmount() == null
+                    || order.getGrandTotal().compareTo(payment.getAmount()) != 0 || payment.getVersion() == null) return false;
+            matched(ops.updateFirst(Query.query(Criteria.where("id").is(payment.getId()).and("version").is(payment.getVersion())
+                            .and("state").is(OnlinePaymentState.PENDING).and("expiresAt").lte(at)),
+                    new Update().set("state", OnlinePaymentState.FAILED).set("updatedAt", at).inc("version", 1),
+                    Payment.class).getMatchedCount());
+            orders.failOnline(ops, order, at);
+            return true;
+        });
+    }
+
     public VnpayReturnDTO browserReturn(MultiValueMap<String, String> params) {
         Map<String, String> fields = gateway.verifiedCallback(params);
         return new VnpayReturnDTO(fields.get("vnp_TxnRef"), fields.get("vnp_ResponseCode"), fields.get("vnp_TransactionStatus"),

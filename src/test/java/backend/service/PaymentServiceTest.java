@@ -32,6 +32,7 @@ class PaymentServiceTest {
     private final OrderService orders = mock(OrderService.class);
     private PaymentService service;
     private Order order;
+    private Payment payment;
 
     @BeforeEach
     void setUp() {
@@ -45,7 +46,7 @@ class PaymentServiceTest {
         VnpayGateway gateway = new VnpayGateway(new VnpayProperties("TEST1234", SECRET,
                 VnpayProperties.SANDBOX_PAYMENT_URL, "http://localhost:8080/api/payments/vnpay/return", 15));
         service = new PaymentService(mongo, transactions, orders, gateway, Clock.fixed(NOW, ZoneOffset.UTC));
-        Payment payment = Payment.builder().id(PAYMENT_ID).version(0L).schemaVersion(1)
+        payment = Payment.builder().id(PAYMENT_ID).version(0L).schemaVersion(1)
                 .orderId("vnp_" + "a".repeat(64)).userId("buyer").merchant("TEST1234").currency("VND")
                 .amount(new BigDecimal("100000")).state(OnlinePaymentState.PENDING)
                 .createdAt(NOW.minusSeconds(60)).build();
@@ -102,6 +103,57 @@ class PaymentServiceTest {
         parameters.set("vnp_SecureHash", "0".repeat(128));
         assertEquals("97", service.ipn(parameters).rspCode());
         verifyNoInteractions(ops, orders);
+    }
+
+    @Test void expiredPendingPaymentCancelsAndReleasesOnce() {
+        payment.setExpiresAt(NOW);
+        assertTrue(service.expirePending(PAYMENT_ID));
+        verify(orders).failOnline(ops, order, NOW);
+        assertEquals(OnlinePaymentState.FAILED, updatedState());
+        payment.setState(OnlinePaymentState.FAILED);
+        assertFalse(service.expirePending(PAYMENT_ID));
+        verify(orders, times(1)).failOnline(ops, order, NOW);
+    }
+
+    @Test void unexpiredPaymentKeepsReservations() {
+        payment.setExpiresAt(NOW.plusMillis(1));
+        assertFalse(service.expirePending(PAYMENT_ID));
+        verifyNoInteractions(orders);
+        verify(ops, never()).updateFirst(any(Query.class), any(Update.class), eq(Payment.class));
+    }
+
+    @Test void paidOrReconciliationPaymentsCannotBeExpired() {
+        payment.setExpiresAt(NOW.minusSeconds(1));
+        for (var state : new OnlinePaymentState[]{OnlinePaymentState.SUCCEEDED, OnlinePaymentState.REFUND_REQUIRED,
+                OnlinePaymentState.REQUIRES_RECONCILIATION, OnlinePaymentState.FAILED}) {
+            payment.setState(state);
+            assertFalse(service.expirePending(PAYMENT_ID));
+        }
+        verifyNoInteractions(orders);
+        verify(ops, never()).updateFirst(any(Query.class), any(Update.class), eq(Payment.class));
+    }
+
+    @Test void concurrentlyChangedPaymentCannotReleaseResources() {
+        payment.setExpiresAt(NOW);
+        when(ops.updateFirst(any(Query.class), any(Update.class), eq(Payment.class)))
+                .thenReturn(UpdateResult.acknowledged(0, 0L, null));
+        assertThrows(backend.exception.ResourceConflictException.class, () -> service.expirePending(PAYMENT_ID));
+        verifyNoInteractions(orders);
+    }
+
+    @Test void lateSuccessfulIpnAfterExpirationRequiresRefund() {
+        payment.setState(OnlinePaymentState.FAILED);
+        order.setStatus(OrderStatus.CANCELLED);
+        var parameters = callback("00", "00");
+        parameters.set("vnp_TransactionNo", "123456");
+        parameters.set("vnp_PayDate", "20261021160000");
+        Map<String, String> fields = new TreeMap<>();
+        parameters.forEach((key, values) -> { if (!key.equals("vnp_SecureHash")) fields.put(key, values.getFirst()); });
+        parameters.set("vnp_SecureHash", VnpayGateway.hmac(SECRET, VnpayGateway.canonical(fields)));
+        assertEquals("00", service.ipn(parameters).rspCode());
+        assertEquals(OnlinePaymentState.REFUND_REQUIRED, updatedState());
+        verifyNoInteractions(orders);
+        verify(ops, never()).updateFirst(any(Query.class), any(Update.class), eq(Order.class));
     }
 
     private Object updatedState() {

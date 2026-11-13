@@ -40,10 +40,10 @@ public class DashboardService {
         LocalDate today = generatedAt.atZone(ZoneOffset.UTC).toLocalDate(); // Never use the host timezone.
         LocalDate from = request.getFrom() == null ? today.minusDays(29) : request.getFrom();
         LocalDate to = request.getTo() == null ? today.plusDays(1) : request.getTo();
-        return transactions.execute(ops -> read(ops, from, to, generatedAt));
+        return transactions.execute(ops -> read(ops, from, to, generatedAt, request.isAllTime()));
     }
 
-    private DashboardDTO read(MongoOperations ops, LocalDate from, LocalDate to, Instant generatedAt) {
+    private DashboardDTO read(MongoOperations ops, LocalDate from, LocalDate to, Instant generatedAt, boolean allTime) {
         // Unknown completion dates cannot be safely assigned to any requested period. Fail closed globally.
         // Existing API writers guarantee exactly one COMPLETED event; this detects external/corrupt writes.
         Document invalidCompletion = completedScope().append("$expr", new Document("$not", List.of(validCompletion())));
@@ -54,10 +54,13 @@ public class DashboardService {
         Document statusGroup = new Document("$group", new Document("_id", "$status").append("count", new Document("$sum", 1)));
         Document dayGroup = new Document("$group", new Document("_id", day("$createdAt")).append("count", new Document("$sum", 1)));
         Document facets = new Document("statuses", List.of(statusGroup)).append("days", List.of(dayGroup));
-        Document created = aggregate(ops, List.of(new Document("$match", scope().append("createdAt", range)),
+        Document createdScope = scope();
+        if (!allTime) createdScope.append("createdAt", range);
+        Document created = aggregate(ops, List.of(new Document("$match", createdScope),
                 new Document("$facet", facets))).getFirst();
 
-        Document eligible = completedScope().append("history", new Document("$elemMatch",
+        Document eligible = completedScope();
+        if (!allTime) eligible.append("history", new Document("$elemMatch",
                 new Document("status", "COMPLETED").append("at", range)));
         Document group = new Document("_id", day(completionAt())).append("count", new Document("$sum", 1))
                 .append("invalid", new Document("$sum", cond("$validMoney", 0, 1)));
@@ -80,8 +83,19 @@ public class DashboardService {
             revenueDays.put(LocalDate.parse(row.getString("_id")), new Totals(count(row, "count"),
                     money(row, "itemsTotal"), money(row, "discountAmount"), money(row, "shippingFee"), money(row, "grandTotal")));
         }
+        // All-time can span years: keep days with activity instead of allocating years of zero rows.
+        SortedSet<LocalDate> dates = new TreeSet<>();
+        if (allTime) {
+            dates.addAll(createdDays.keySet());
+            dates.addAll(revenueDays.keySet());
+            if (dates.isEmpty()) dates.add(generatedAt.atZone(ZoneOffset.UTC).toLocalDate());
+            from = dates.first();
+            to = dates.last().plusDays(1);
+        } else {
+            for (LocalDate date = from; date.isBefore(to); date = date.plusDays(1)) dates.add(date);
+        }
         List<DashboardDailyDTO> daily = new ArrayList<>(); Totals total = Totals.ZERO; long createdCount = 0;
-        for (LocalDate date = from; date.isBefore(to); date = date.plusDays(1)) {
+        for (LocalDate date : dates) {
             long dayCount = createdDays.getOrDefault(date, 0L); createdCount += dayCount;
             Totals dayRevenue = revenueDays.getOrDefault(date, Totals.ZERO); total = total.add(dayRevenue);
             daily.add(new DashboardDailyDTO(date, dayCount, dayRevenue.dto()));

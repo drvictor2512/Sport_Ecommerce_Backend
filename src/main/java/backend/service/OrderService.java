@@ -253,7 +253,7 @@ public class OrderService {
         // Cancellation does not restore the old cart: the user may already have a different cart.
     }
 
-    // Invoked only after a signed, definitive provider failure. Payment and release share one transaction.
+    // Signed provider failure or expired pending payment; release shares the payment transaction.
     void failOnline(MongoOperations ops, Order order, Instant now) {
         if (!"VNPAY".equals(order.getPaymentMethod()) || order.getStatus() != OrderStatus.PENDING
                 || order.getPaymentStatus() != PaymentStatus.UNPAID || order.getVersion() == null)
