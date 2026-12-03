@@ -1,5 +1,6 @@
 package backend.service;
 
+import backend.configure.VnpayProperties;
 import backend.dto.common.PageResponse;
 import backend.dto.order.*;
 import backend.exception.*;
@@ -34,11 +35,13 @@ public class OrderService {
     private final Clock clock;
     private final Validator validator;
     private final BigDecimal shippingFee;
+    private final VnpayProperties vnpay;
 
     public OrderService(MongoTemplate template, OrderTransactions transactions, CouponService coupons, Clock clock,
-                        Validator validator, @Value("${app.checkout.shipping-fee-vnd:30000}") BigDecimal shippingFee) {
+                        Validator validator, @Value("${app.checkout.shipping-fee-vnd:30000}") BigDecimal shippingFee,
+                        VnpayProperties vnpay) {
         this.template = template; this.transactions = transactions; this.coupons = coupons;
-        this.clock = clock; this.validator = validator;
+        this.clock = clock; this.validator = validator; this.vnpay = vnpay;
         if (shippingFee == null || shippingFee.signum() < 0 || shippingFee.stripTrailingZeros().scale() > 0
                 || shippingFee.compareTo(new BigDecimal("999999999999999")) > 0)
             throw new IllegalArgumentException("Phí ship phải là VND nguyên không âm, tối đa 15 chữ số");
@@ -198,17 +201,20 @@ public class OrderService {
             if (!admin && (target != OrderStatus.CANCELLED || order.getStatus() != OrderStatus.PENDING))
                 throw conflict("Khách chỉ được hủy đơn PENDING");
             if (admin && target == order.getStatus()) return OrderDTO.from(order);
+            Payment payment = null;
             if ("VNPAY".equals(order.getPaymentMethod())) {
                 if (target == OrderStatus.CANCELLED) {
-                    // Admin luon duoc huy de xu ly thu cong (link het han / REQUIRES_RECONCILIATION).
-                    // User chi duoc huy khi payment PENDING va link da het han — VNPay khong the IPN duoc nua.
-                    if (!admin) {
-                        Payment payment = ops.findOne(Query.query(
-                                Criteria.where("orderId").is(order.getId()).and("schemaVersion").is(1)), Payment.class);
-                        if (payment == null || payment.getState() != OnlinePaymentState.PENDING
-                                || payment.getExpiresAt() == null || payment.getExpiresAt().isAfter(clock.instant()))
-                            throw conflict("Don VNPay chi duoc huy khi link thanh toan da het han va chua co ket qua xac nhan.");
-                    }
+                    // Cancelling a paid order would release stock while the customer stays charged.
+                    if (order.getPaymentStatus() == PaymentStatus.PAID)
+                        throw conflict("Đơn VNPay đã thanh toán nên không thể hủy. Cần hoàn tiền qua VNPay trước khi xử lý đơn.");
+                    payment = ops.findOne(Query.query(
+                            Criteria.where("orderId").is(order.getId()).and("schemaVersion").is(1)), Payment.class);
+                    if (payment != null && (payment.getState() == OnlinePaymentState.SUCCEEDED
+                            || payment.getState() == OnlinePaymentState.REFUND_REQUIRED))
+                        throw conflict("Thanh toán VNPay đã ghi nhận tiền; cần đối soát trước khi hủy đơn.");
+                    // ADMIN may cancel any unpaid order for manual handling (e.g. REQUIRES_RECONCILIATION).
+                    // A customer may cancel only after the link expired plus the grace period for a late IPN.
+                    if (!admin) requireCustomerCancellable(payment);
                 } else if (order.getPaymentStatus() != PaymentStatus.PAID) {
                     throw conflict("Chua xac nhan thanh toan VNPay; khong duoc xu ly giao hang");
                 }
@@ -232,7 +238,18 @@ public class OrderService {
                                     : "VNPAY".equals(order.getPaymentMethod()) ? order.getPaymentStatus()
                                     : target == OrderStatus.COMPLETED ? PaymentStatus.PAID
                                     : target == OrderStatus.CANCELLED ? PaymentStatus.CANCELLED : PaymentStatus.UNPAID), Order.class).getMatchedCount());
-            if (target == OrderStatus.CANCELLED) restore(ops, order, now);
+            if (target == OrderStatus.CANCELLED) {
+                restore(ops, order, now);
+                // Close the payment in the same transaction. Otherwise it stays PENDING forever: the expiry job
+                // skips cancelled orders and a later failure IPN cannot be acknowledged.
+                // A success IPN that still arrives becomes REFUND_REQUIRED and never revives the order.
+                if (payment != null && (payment.getState() == OnlinePaymentState.PENDING
+                        || payment.getState() == OnlinePaymentState.REQUIRES_RECONCILIATION))
+                    matched(ops.updateFirst(Query.query(Criteria.where("id").is(payment.getId())
+                                    .and("version").is(payment.getVersion()).and("state").is(payment.getState())),
+                            new Update().set("state", OnlinePaymentState.FAILED).set("updatedAt", now).inc("version", 1),
+                            Payment.class).getMatchedCount());
+            }
             Order saved = Objects.requireNonNull(find(ops, id));
             return OrderDTO.from(saved);
         });
@@ -264,6 +281,17 @@ public class OrderService {
                         .inc("version", 1).set("updatedAt", now)
                         .push("history", new OrderStatusEvent(OrderStatus.CANCELLED, "system:vnpay", now)), Order.class).getMatchedCount());
         restore(ops, order, now);
+    }
+
+    private void requireCustomerCancellable(Payment payment) {
+        if (payment == null || payment.getState() != OnlinePaymentState.PENDING || payment.getExpiresAt() == null)
+            throw conflict("Đơn VNPay chỉ được hủy khi liên kết thanh toán đã hết hạn và chưa có kết quả thanh toán.");
+        Instant now = clock.instant(), allowedAt = vnpay.releasableAt(payment.getExpiresAt());
+        if (allowedAt.isAfter(now)) {
+            long minutes = Math.max(1, (Duration.between(now, allowedAt).toSeconds() + 59) / 60);
+            throw conflict("Hệ thống đang chờ VNPay xác nhận các giao dịch sát giờ hết hạn. Vui lòng thử hủy lại sau khoảng "
+                    + minutes + " phút; đơn chưa thanh toán cũng sẽ được tự động hủy.");
+        }
     }
 
     private Order find(MongoOperations ops, String id) {

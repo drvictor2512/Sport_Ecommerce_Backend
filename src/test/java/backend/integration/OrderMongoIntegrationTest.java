@@ -84,7 +84,7 @@ class OrderMongoIntegrationTest {
     private int used() { return db.getCollection("coupons").find().first().getInteger("usedCount"); }
     private OrderService service(OrderTransactions transactions) {
         return new OrderService(app.getBean(MongoTemplate.class), transactions, app.getBean(CouponService.class),
-                Clock.systemUTC(), app.getBean(Validator.class), new BigDecimal("30000"));
+                Clock.systemUTC(), app.getBean(Validator.class), new BigDecimal("30000"), app.getBean(backend.configure.VnpayProperties.class));
     }
 
     @Test

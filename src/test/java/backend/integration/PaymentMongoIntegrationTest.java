@@ -200,6 +200,63 @@ class PaymentMongoIntegrationTest {
         orders.changeStatus("admin",id,OrderStatus.CONFIRMED,true);orders.changeStatus("admin",id,OrderStatus.SHIPPING,true);
         assertThat(orders.changeStatus("admin",id,OrderStatus.COMPLETED,true).paymentStatus()).isEqualTo(PaymentStatus.PAID);
     }
+    @Test void adminCannotCancelPaidOnlineOrderAtAnyStageAndStockStaysSold() {
+        var result=checkout("alice","SALE");String id=result.order().id();
+        payments.ipn(sign(fields(result,"00","00","123")));
+        assertThatThrownBy(()->orders.cancel("admin",id,true)).isInstanceOf(ResourceConflictException.class);
+        orders.changeStatus("admin",id,OrderStatus.CONFIRMED,true);
+        assertThatThrownBy(()->orders.cancel("admin",id,true)).isInstanceOf(ResourceConflictException.class);
+        assertThat(o(id).getStatus()).isEqualTo(OrderStatus.CONFIRMED);assertThat(o(id).getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(p(result.payment().id()).getState()).isEqualTo(OnlinePaymentState.SUCCEEDED);assertThat(stock()).isEqualTo(4);assertThat(used()).isEqualTo(1);
+    }
+    @Test void adminCancelOfUnpaidOnlineOrderClosesPaymentSoLateCallbacksAreHandled() {
+        var result=checkout("alice","SALE");String id=result.order().id(),paymentId=result.payment().id();
+        orders.cancel("admin",id,true);
+        assertThat(p(paymentId).getState()).isEqualTo(OnlinePaymentState.FAILED);assertThat(o(id).getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(stock()).isEqualTo(5);assertThat(used()).isZero();
+        assertThat(payments.ipn(sign(fields(result,"24","02","0"))).rspCode()).isEqualTo("02");
+        assertThat(payments.ipn(sign(fields(result,"00","00","123"))).rspCode()).isEqualTo("00");
+        assertThat(p(paymentId).getState()).isEqualTo(OnlinePaymentState.REFUND_REQUIRED);assertThat(o(id).getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(stock()).isEqualTo(5);
+    }
+    @Test void adminCancelOfReconciliationOrderClosesPayment() {
+        var result=checkout("alice",null);
+        payments.ipn(sign(fields(result,"07","00","123")));
+        assertThat(p(result.payment().id()).getState()).isEqualTo(OnlinePaymentState.REQUIRES_RECONCILIATION);
+        orders.cancel("admin",result.order().id(),true);
+        assertThat(p(result.payment().id()).getState()).isEqualTo(OnlinePaymentState.FAILED);assertThat(stock()).isEqualTo(5);
+    }
+    @Test void customerCancelWaitsForGraceThenClosesPayment() {
+        var result=checkout("alice","SALE");String id=result.order().id();
+        assertThatThrownBy(()->ordersAt(Duration.ofMinutes(15)).cancel("alice",id,false))
+                .isInstanceOf(ResourceConflictException.class).hasMessageContaining("phút");
+        assertThat(o(id).getStatus()).isEqualTo(OrderStatus.PENDING);assertThat(stock()).isEqualTo(4);
+        ordersAt(Duration.ofMinutes(21)).cancel("alice",id,false);
+        assertThat(o(id).getStatus()).isEqualTo(OrderStatus.CANCELLED);assertThat(p(result.payment().id()).getState()).isEqualTo(OnlinePaymentState.FAILED);
+        assertThat(stock()).isEqualTo(5);assertThat(used()).isZero();
+    }
+    @Test void expiryJobWaitsForGraceSoLastSecondPaymentStillMarksPaid() {
+        var result=checkout("alice",null);String paymentId=result.payment().id();
+        var withinGrace=service(app.getBean(OrderTransactions.class),gateway,Clock.offset(Clock.systemUTC(),Duration.ofMinutes(15)));
+        assertThat(withinGrace.expirePending(paymentId)).isFalse();assertThat(stock()).isEqualTo(4);
+        assertThat(withinGrace.ipn(sign(fields(result,"00","00","123"))).rspCode()).isEqualTo("00");
+        assertThat(p(paymentId).getState()).isEqualTo(OnlinePaymentState.SUCCEEDED);
+        assertThat(o(result.order().id()).getPaymentStatus()).isEqualTo(PaymentStatus.PAID);assertThat(stock()).isEqualTo(4);
+    }
+    @Test void expiryJobClosesStalePaymentOfOrderCancelledByOlderCodeWithoutReleasingTwice() {
+        var result=checkout("alice",null);String paymentId=result.payment().id();
+        // Older code cancelled the order (and released stock) but left its payment PENDING.
+        db.getCollection("orders").updateOne(new Document("_id",result.order().id()),
+                new Document("$set",new Document("status","CANCELLED").append("paymentStatus","CANCELLED")));
+        var afterGrace=service(app.getBean(OrderTransactions.class),gateway,Clock.offset(Clock.systemUTC(),Duration.ofMinutes(30)));
+        assertThat(afterGrace.expirePending(paymentId)).isTrue();
+        assertThat(p(paymentId).getState()).isEqualTo(OnlinePaymentState.FAILED);assertThat(stock()).isEqualTo(4);
+        assertThat(afterGrace.expirePending(paymentId)).isFalse();
+    }
+    private OrderService ordersAt(Duration offset) {
+        return new OrderService(mongo,app.getBean(OrderTransactions.class),app.getBean(CouponService.class),Clock.offset(Clock.systemUTC(),offset),
+                app.getBean(jakarta.validation.Validator.class),new BigDecimal("30000"),app.getBean(backend.configure.VnpayProperties.class));
+    }
     @Test void paymentLookupEnforcesOwnerAndOmitsMerchantRawCallbackAndProviderTransaction() {
         var result=checkout("alice",null);
         assertThatThrownBy(()->payments.get("bob",result.payment().id(),false)).isInstanceOf(ResourceNotFoundException.class);

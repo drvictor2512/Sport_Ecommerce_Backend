@@ -21,7 +21,7 @@ public class PaymentController {
     public PaymentController(PaymentService payments) { this.payments = payments; }
 
     @PostMapping("/api/orders/checkout/vnpay")
-    @Operation(summary = "Checkout toàn bộ giỏ bằng VNPay Sandbox", description = "Request giống COD; không nhận amount từ client. Payment/đơn/kho/coupon/clear giỏ cùng transaction. Key scoped endpoint; mới 201, replay cùng payload 200. Mở data.payment.paymentUrl trong trình duyệt. Link mặc định 15 phút; hết hạn local không tự hoàn kho. Sau timeout gửi lại đúng key/payload. Một payment cho mỗi đơn, không đổi sang COD/không tạo link mới cho đơn cũ.")
+    @Operation(summary = "Checkout toàn bộ giỏ bằng VNPay Sandbox", description = "Request giống COD; không nhận amount từ client. Payment/đơn/kho/coupon/clear giỏ cùng transaction. Key scoped endpoint; mới 201, replay cùng payload 200. Mở data.payment.paymentUrl trong trình duyệt. Link mặc định 10 phút (VNPAY_EXPIRATION_MINUTES). Đơn chưa thanh toán được tự hủy và hoàn kho/coupon sau khi link hết hạn thêm VNPAY_EXPIRY_GRACE_MINUTES (mặc định 10 phút) để chờ IPN sát giờ. Sau timeout gửi lại đúng key/payload. Một payment cho mỗi đơn, không đổi sang COD/không tạo link mới cho đơn cũ.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Đã tạo đơn PENDING/UNPAID và Payment PENDING")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Replay cùng đơn/payment; link có thể null khi đã hết hạn hoặc đã xử lý")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Key khác payload, giỏ thay đổi, thiếu kho")

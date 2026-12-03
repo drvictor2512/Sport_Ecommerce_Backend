@@ -173,7 +173,7 @@ class DashboardMongoIntegrationTest {
             try {
                 assertThat(snapshotRead.await(5, TimeUnit.SECONDS)).isTrue();
                 var orders = new OrderService(app.getBean(MongoTemplate.class), app.getBean(OrderTransactions.class), app.getBean(CouponService.class),
-                        Clock.fixed(Instant.parse("2026-10-03T00:00:00Z"), ZoneOffset.UTC), app.getBean(Validator.class), new BigDecimal("30000"));
+                        Clock.fixed(Instant.parse("2026-10-03T00:00:00Z"), ZoneOffset.UTC), app.getBean(Validator.class), new BigDecimal("30000"), app.getBean(backend.configure.VnpayProperties.class));
                 orders.changeStatus("admin", id(1), OrderStatus.COMPLETED, true);
             } finally { release.countDown(); }
             var old = task.get(15, TimeUnit.SECONDS); assertThat(old.createdOrdersByCurrentStatus().get(OrderStatus.SHIPPING)).isEqualTo(1L); assertThat(old.revenue().completedOrderCount()).isZero();

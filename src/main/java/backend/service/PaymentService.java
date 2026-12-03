@@ -58,23 +58,34 @@ public class PaymentService {
         return transactions.execute(ops -> {
             Payment payment = load(ops, id);
             Instant at = now();
-            if (payment == null || payment.getState() != OnlinePaymentState.PENDING
-                    || payment.getExpiresAt() == null || payment.getExpiresAt().isAfter(at)) return false;
+            // The grace period lets a last-second payment's IPN arrive before stock/coupon are released.
+            if (payment == null || payment.getState() != OnlinePaymentState.PENDING || payment.getVersion() == null
+                    || payment.getExpiresAt() == null || gateway.releasableAt(payment.getExpiresAt()).isAfter(at)) return false;
             Order order = ops.findOne(Query.query(Criteria.where("id").is(payment.getOrderId())
                     .and("schemaVersion").is(1)), Order.class);
             if (order == null || !"VNPAY".equals(order.getPaymentMethod())
-                    || order.getStatus() != OrderStatus.PENDING || order.getPaymentStatus() != PaymentStatus.UNPAID
-                    || !Objects.equals(payment.getUserId(), order.getUserId())
+                    || !Objects.equals(payment.getUserId(), order.getUserId())) return false;
+            if (order.getStatus() == OrderStatus.CANCELLED) {
+                // Every cancellation already released stock/coupon. Older code cancelled orders without closing
+                // their payment; close it only, otherwise it stays PENDING and blocks this job's oldest-first scan.
+                closeExpired(ops, payment, at);
+                return true;
+            }
+            if (order.getStatus() != OrderStatus.PENDING || order.getPaymentStatus() != PaymentStatus.UNPAID
                     || !"VND".equals(payment.getCurrency()) || !"VND".equals(order.getCurrency())
                     || order.getGrandTotal() == null || payment.getAmount() == null
-                    || order.getGrandTotal().compareTo(payment.getAmount()) != 0 || payment.getVersion() == null) return false;
-            matched(ops.updateFirst(Query.query(Criteria.where("id").is(payment.getId()).and("version").is(payment.getVersion())
-                            .and("state").is(OnlinePaymentState.PENDING).and("expiresAt").lte(at)),
-                    new Update().set("state", OnlinePaymentState.FAILED).set("updatedAt", at).inc("version", 1),
-                    Payment.class).getMatchedCount());
+                    || order.getGrandTotal().compareTo(payment.getAmount()) != 0) return false;
+            closeExpired(ops, payment, at);
             orders.failOnline(ops, order, at);
             return true;
         });
+    }
+
+    private void closeExpired(MongoOperations ops, Payment payment, Instant at) {
+        matched(ops.updateFirst(Query.query(Criteria.where("id").is(payment.getId()).and("version").is(payment.getVersion())
+                        .and("state").is(OnlinePaymentState.PENDING).and("expiresAt").lte(gateway.releaseCutoff(at))),
+                new Update().set("state", OnlinePaymentState.FAILED).set("updatedAt", at).inc("version", 1),
+                Payment.class).getMatchedCount());
     }
 
     public VnpayReturnDTO browserReturn(MultiValueMap<String, String> params) {

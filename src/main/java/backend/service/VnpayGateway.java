@@ -26,6 +26,8 @@ public class VnpayGateway {
     public void requireReady() { config.requireReady(); }
     public String merchant() { return config.merchant(); }
     public Instant expiresAt(Instant created) { return created.plusSeconds(config.expirationMinutes() * 60L); }
+    public Instant releasableAt(Instant expiresAt) { return config.releasableAt(expiresAt); }
+    public Instant releaseCutoff(Instant now) { return config.releaseCutoff(now); }
     public static String providerAmount(BigDecimal amount) {
         if (amount == null || amount.signum() <= 0 || amount.stripTrailingZeros().scale() > 0)
             throw new IllegalArgumentException("VNPay yêu cầu tổng tiền VND nguyên dương");

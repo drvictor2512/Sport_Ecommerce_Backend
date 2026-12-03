@@ -28,6 +28,7 @@ class PaymentServiceTest {
     private static final String PAYMENT_ID = "VP" + "a".repeat(64);
     private static final String SECRET = "test-secret";
     private static final Instant NOW = Instant.parse("2026-10-21T09:00:00Z");
+    private static final java.time.Duration GRACE = java.time.Duration.ofMinutes(10);
     private final MongoOperations ops = mock(MongoOperations.class);
     private final OrderService orders = mock(OrderService.class);
     private PaymentService service;
@@ -44,7 +45,7 @@ class PaymentServiceTest {
             }
         };
         VnpayGateway gateway = new VnpayGateway(new VnpayProperties("TEST1234", SECRET,
-                VnpayProperties.SANDBOX_PAYMENT_URL, "http://localhost:8080/api/payments/vnpay/return", 15));
+                VnpayProperties.SANDBOX_PAYMENT_URL, "http://localhost:8080/api/payments/vnpay/return", 15, 10));
         service = new PaymentService(mongo, transactions, orders, gateway, Clock.fixed(NOW, ZoneOffset.UTC));
         payment = Payment.builder().id(PAYMENT_ID).version(0L).schemaVersion(1)
                 .orderId("vnp_" + "a".repeat(64)).userId("buyer").merchant("TEST1234").currency("VND")
@@ -105,8 +106,8 @@ class PaymentServiceTest {
         verifyNoInteractions(ops, orders);
     }
 
-    @Test void expiredPendingPaymentCancelsAndReleasesOnce() {
-        payment.setExpiresAt(NOW);
+    @Test void paymentExpiredBeyondGraceCancelsAndReleasesOnce() {
+        payment.setExpiresAt(NOW.minus(GRACE));
         assertTrue(service.expirePending(PAYMENT_ID));
         verify(orders).failOnline(ops, order, NOW);
         assertEquals(OnlinePaymentState.FAILED, updatedState());
@@ -122,6 +123,22 @@ class PaymentServiceTest {
         verify(ops, never()).updateFirst(any(Query.class), any(Update.class), eq(Payment.class));
     }
 
+    @Test void expiredLinkWithinGraceStillKeepsReservationsForALateIpn() {
+        payment.setExpiresAt(NOW.minus(GRACE).plusMillis(1));
+        assertFalse(service.expirePending(PAYMENT_ID));
+        verifyNoInteractions(orders);
+        verify(ops, never()).updateFirst(any(Query.class), any(Update.class), eq(Payment.class));
+    }
+
+    @Test void stalePendingPaymentOfCancelledOrderIsClosedWithoutReleasingAgain() {
+        payment.setExpiresAt(NOW.minus(GRACE));
+        order.setStatus(OrderStatus.CANCELLED);
+        order.setPaymentStatus(PaymentStatus.CANCELLED);
+        assertTrue(service.expirePending(PAYMENT_ID));
+        assertEquals(OnlinePaymentState.FAILED, updatedState());
+        verifyNoInteractions(orders);
+    }
+
     @Test void paidOrReconciliationPaymentsCannotBeExpired() {
         payment.setExpiresAt(NOW.minusSeconds(1));
         for (var state : new OnlinePaymentState[]{OnlinePaymentState.SUCCEEDED, OnlinePaymentState.REFUND_REQUIRED,
@@ -134,7 +151,7 @@ class PaymentServiceTest {
     }
 
     @Test void concurrentlyChangedPaymentCannotReleaseResources() {
-        payment.setExpiresAt(NOW);
+        payment.setExpiresAt(NOW.minus(GRACE));
         when(ops.updateFirst(any(Query.class), any(Update.class), eq(Payment.class)))
                 .thenReturn(UpdateResult.acknowledged(0, 0L, null));
         assertThrows(backend.exception.ResourceConflictException.class, () -> service.expirePending(PAYMENT_ID));

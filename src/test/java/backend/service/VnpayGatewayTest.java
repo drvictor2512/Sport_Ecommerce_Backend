@@ -27,7 +27,7 @@ class VnpayGatewayTest {
     @BeforeEach void setup() {
         gateway = new VnpayGateway(config(VnpayProperties.SANDBOX_PAYMENT_URL, "http://localhost:8080/api/payments/vnpay/return"));
     }
-    private VnpayProperties config(String url, String ret) { return new VnpayProperties("TEST0001", secret, url, ret, 15); }
+    private VnpayProperties config(String url, String ret) { return new VnpayProperties("TEST0001", secret, url, ret, 15, 10); }
     private Payment payment() { return Payment.builder().id(ref).orderId("vnp_" + "a".repeat(64)).merchant("TEST0001")
             .amount(new BigDecimal("130001")).currency("VND").createdAt(clock.instant()).expiresAt(clock.instant().plusSeconds(900)).build(); }
     private Map<String, String> fields() {
@@ -84,7 +84,7 @@ class VnpayGatewayTest {
     @ParameterizedTest @ValueSource(strings={"javascript:alert(1)", "http://shop.test/return", "https://user:pass@shop.test/return", "https://shop.test/return?x=1", "https://shop.test/return#x"})
     void unsafeReturnUrlsRejected(String url) { assertThatThrownBy(() -> config(VnpayProperties.SANDBOX_PAYMENT_URL,url).requireReady()).isInstanceOf(PaymentGatewayException.class); }
     @Test void missingConfigIsOptionalUntilUsed() {
-        var c = new VnpayProperties("","","","",15); assertThatThrownBy(c::requireReady).isInstanceOf(PaymentGatewayException.class);
+        var c = new VnpayProperties("","","","",15,10); assertThatThrownBy(c::requireReady).isInstanceOf(PaymentGatewayException.class);
     }
     @Test void paidAtUsesGMT7AndStrictCalendar() {
         assertThat(VnpayGateway.paidAt("20261006080000")).isEqualTo(clock.instant());

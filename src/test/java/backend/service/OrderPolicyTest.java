@@ -18,7 +18,7 @@ class OrderPolicyTest {
     void invalidShippingConfigurationIsRejected(String fee) {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             assertThatThrownBy(() -> new OrderService(mock(MongoTemplate.class), mock(OrderTransactions.class), mock(CouponService.class),
-                    Clock.systemUTC(), factory.getValidator(), new BigDecimal(fee))).isInstanceOf(IllegalArgumentException.class);
+                    Clock.systemUTC(), factory.getValidator(), new BigDecimal(fee), mock(backend.configure.VnpayProperties.class))).isInstanceOf(IllegalArgumentException.class);
         }
     }
     @ParameterizedTest
@@ -27,7 +27,7 @@ class OrderPolicyTest {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var transactions = mock(OrderTransactions.class);
             var service = new OrderService(mock(MongoTemplate.class), transactions, mock(CouponService.class), Clock.systemUTC(),
-                    factory.getValidator(), new BigDecimal("30000"));
+                    factory.getValidator(), new BigDecimal("30000"), mock(backend.configure.VnpayProperties.class));
             assertThatThrownBy(() -> service.checkout("owner", key, new CheckoutRequest(0L,
                     new ShippingRecipient("Name", "0901234567", "Address"), null))).isInstanceOf(IllegalArgumentException.class);
             verifyNoInteractions(transactions);
@@ -38,7 +38,7 @@ class OrderPolicyTest {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var transactions = mock(OrderTransactions.class);
             var service = new OrderService(mock(MongoTemplate.class), transactions, mock(CouponService.class), Clock.systemUTC(),
-                    factory.getValidator(), BigDecimal.ZERO);
+                    factory.getValidator(), BigDecimal.ZERO, mock(backend.configure.VnpayProperties.class));
             assertThatThrownBy(() -> service.checkout("owner", "key", new CheckoutRequest(-1L,
                     new ShippingRecipient(" ", "bad", ""), null))).isInstanceOf(jakarta.validation.ConstraintViolationException.class);
             verifyNoInteractions(transactions);
